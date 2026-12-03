@@ -393,6 +393,76 @@ builtInZoomControls = true
 displayZoomControls = false
 cacheMode = WebSettings.LOAD_NO_CACHE
 }
+        webView.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun saveBase64File(base64Data: String, fileName: String) {
+                try {
+                    val pureBase64 = base64Data.substringAfter(",")
+                    val bytes = android.util.Base64.decode(pureBase64, android.util.Base64.DEFAULT)
+                    val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS
+                    )
+                    if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                    val file = java.io.File(downloadsDir, fileName)
+                    file.writeBytes(bytes)
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Настройки сохранены в Загрузки: $fileName", Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Ошибка записи файла: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }, "AndroidDownloader")
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                .ifBlank { "UklonNano_settings.ini" }
+
+            if (url.startsWith("blob:") || url.startsWith("data:")) {
+                val js = """
+                    (function() {
+                        var xhr = new XMLHttpRequest();
+                        xhr.open('GET', '$url', true);
+                        xhr.responseType = 'blob';
+                        xhr.onload = function() {
+                            if (this.status === 200) {
+                                var reader = new FileReader();
+                                reader.readAsDataURL(this.response);
+                                reader.onloadend = function() {
+                                    AndroidDownloader.saveBase64File(reader.result, '$guessedName');
+                                };
+                            }
+                        };
+                        xhr.send();
+                    })();
+                """.trimIndent()
+                webView.evaluateJavascript(js, null)
+            } else {
+                try {
+                    val request = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+                        setMimeType(mimeType)
+                        addRequestHeader("User-Agent", userAgent)
+                        setTitle(guessedName)
+                        setDescription("Резервная копия настроек UklonNano")
+                        setNotificationVisibility(
+                            android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                        )
+                        setDestinationInExternalPublicDir(
+                            android.os.Environment.DIRECTORY_DOWNLOADS,
+                            guessedName
+                        )
+                    }
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                    dm.enqueue(request)
+                    Toast.makeText(this@MainActivity, "Сохранение $guessedName в Загрузки...", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Ошибка скачивания: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
 webView.webChromeClient = object : WebChromeClient() {
 override fun onProgressChanged(view: WebView?, newProgress: Int) {
 progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
