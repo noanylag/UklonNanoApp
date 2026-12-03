@@ -3,6 +3,8 @@ package com.example.uklonnano
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -16,6 +18,12 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.URL
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -150,124 +158,230 @@ class MainActivity : AppCompatActivity() {
 
     private fun showManageDialog() {
         val options = arrayOf(
-            "Добавить новое ЗУ в список",
-            "Удалить текущее ЗУ из списка"
+            "🔍 Найти UklonNano в сети Wi-Fi",
+            "➕ Добавить новое ЗУ вручную",
+            "🗑️ Удалить текущее ЗУ из списка"
         )
         AlertDialog.Builder(this)
             .setTitle("Управление списком ЗУ")
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> showAddDeviceDialog()
-                    1 -> deleteCurrentDevice()
+                    0 -> scanNetworkForDevices()
+                    1 -> showAddDeviceDialog()
+                    2 -> deleteCurrentDevice()
                 }
             }
             .show()
     }
 
-    private fun showAddDeviceDialog() {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
-        }
-
-        val inputName = EditText(this).apply {
-            hint = "Название (например: ЗУ №2 или Гараж)"
-        }
-        val inputIp = EditText(this).apply {
-            hint = "IP-адрес (например: 192.168.1.102)"
-        }
-
-        layout.addView(inputName)
-        layout.addView(inputIp)
-
-        AlertDialog.Builder(this)
-            .setTitle("Добавить зарядное устройство")
-            .setView(layout)
-            .setPositiveButton("Сохранить") { _, _ ->
-                val ip = inputIp.text.toString().trim()
-                val name = inputName.text.toString().trim().ifEmpty { "ЗУ #${devices.size + 1}" }
-                if (ip.isNotEmpty()) {
-                    devices.add(name to ip)
-                    saveDevicesList()
-                    refreshSpinner(devices.lastIndex)
-                    loadCurrentDevice()
+    // Определение текущей подсети смартфона (например, "192.168.1.")
+    private fun getLocalSubnetPrefix(): String? {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return null
+        val linkProps: LinkProperties = cm.getLinkProperties(network) ?: return null
+        for (linkAddress in linkProps.linkAddresses) {
+            val address = linkAddress.address
+            if (address is Inet4Address && !address.isLoopbackAddress) {
+                val ip = address.hostAddress ?: continue
+                val parts = ip.split(".")
+                if (parts.size == 4) {
+                    return "${parts[0]}.${parts[1]}.${parts[2]}."
                 }
             }
-            .setNegativeButton("Отмена", null)
-            .show()
+        }
+        return null
     }
 
-    private fun deleteCurrentDevice() {
-        if (devices.size <= 1) {
-            Toast.makeText(this, "Нельзя удалить последний адрес", Toast.LENGTH_SHORT).show()
+    // Многопоточное сканирование всех 254 адресов подсети
+    private fun scanNetworkForDevices() {
+        val prefix = getLocalSubnetPrefix()
+        if (prefix == null) {
+            Toast.makeText(this, "Подключитесь к Wi-Fi сети", Toast.LENGTH_LONG).show()
             return
         }
-        val idx = spinnerDevices.selectedItemPosition
-        if (idx in devices.indices) {
-            devices.removeAt(idx)
-            saveDevicesList()
-            refreshSpinner(0)
-            loadCurrentDevice()
-        }
-    }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun setupWebView() {
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            builtInZoomControls = true
-            displayZoomControls = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
-        }
+        val scanDialog = AlertDialog.Builder(this)
+            .setTitle("Поиск UklonNano...")
+            .setMessage("Сканирование подсети ${prefix}1 — ${prefix}254...\nЭто займёт 2–3 секунды.")
+            .setCancelable(false)
+            .create()
+        scanDialog.show()
 
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
-                progressBar.progress = newProgress
-            }
+        Thread {
+            val foundIps = ConcurrentLinkedQueue<String>()
+            val executor = Executors.newFixedThreadPool(40)
 
-            override fun onShowFileChooser(
-                webView: WebView?,
-                filePathCallback: ValueCallback<Array<Uri>>?,
-                fileChooserParams: FileChooserParams?
-            ): Boolean {
-                this@MainActivity.filePathCallback?.onReceiveValue(null)
-                this@MainActivity.filePathCallback = filePathCallback
-                fileChooserLauncher.launch("*/*")
-                return true
-            }
-        }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                if (request?.isForMainFrame == true) {
-                    val ip = getCurrentIp()
-                    val errorHtml = """
-                        <html><body style="background:#121212;color:#fff;font-family:sans-serif;text-align:center;padding-top:60px;">
-                        <h2 style="color:#FF5252;">Нет связи с UklonNano</h2>
-                        <p>Не удалось подключиться к <b>http://$ip</b></p>
-                        <p style="color:#aaa;font-size:14px;">Проверьте Wi-Fi подключение или выберите другое ЗУ в выпадающем списке сверху</p>
-                        </body></html>
-                    """.trimIndent()
-                    webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+            for (i in 1..254) {
+                val targetIp = "$prefix$i"
+                executor.execute {
+                    if (isUklonDevice(targetIp)) {
+                        foundIps.add(targetIp)
+                    }
                 }
             }
+
+            executor.shutdown()
+            executor.awaitTermination(5, TimeUnit.SECONDS)
+
+            val results = foundIps.toList().sorted()
+            runOnUiThread {
+                scanDialog.dismiss()
+                handleScanResults(results)
+            }
+        }.start()
+    }
+
+    // Проверка, является ли устройство зарядным устройством UklonNano
+    private fun isUklonDevice(ip: String): Boolean {
+        return try {
+            val url = URL("http://$ip/")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.connectTimeout = 450
+            conn.readTimeout = 450
+            conn.requestMethod = "GET"
+            val code = conn.responseCode
+            if (code == 200) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                body.contains("Uklon", ignoreCase = true) || body.contains("Ubat", ignoreCase = true)
+            } else {
+                conn.disconnect()
+                false
+            }
+        } catch (e: Exception) {
+            false
         }
     }
 
-    private fun setupBackNavigation() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack() else finish()
-            }
-        })
+    private fun handleScanResults(foundIps: List<String>) {
+        if (foundIps.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Ничего не найдено")
+                .setMessage("Устройства UklonNano в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что ЗУ включены и подключены к этому же роутеру.")
+                .setPositiveButton("ОК", null)
+                .show()
+            return
+        }
+
+        var addedCount = 0
+        var firstFoundIndex = -1
+
+        for (ip in foundIps) {
+            val existingIdx = devices.indexOfFirst { it.second == ip }
+            if (existingIdx == -1) {
+                devices.add("UklonNano (${ip.substringAfterLast('.')})" to ip)
+                addedCount++
+if (firstFoundIndex == -1) firstFoundIndex = devices.lastIndex
+} else if (firstFoundIndex == -1) {
+firstFoundIndex = existingIdx
+}
+}
+if (addedCount > 0) {
+saveDevicesList()
+}
+refreshSpinner(firstFoundIndex)
+loadCurrentDevice()
+AlertDialog.Builder(this)
+.setTitle("Найдено устройств: ${foundIps.size}")
+.setMessage("Обнаружены IP:\n" + foundIps.joinToString("\n") { "• $it" } +
+"\n\nВсе новые устройства добавлены в верхний список.")
+.setPositiveButton("Отлично", null)
+.show()
+}
+private fun showAddDeviceDialog() {
+val layout = LinearLayout(this).apply {
+orientation = LinearLayout.VERTICAL
+setPadding(48, 24, 48, 8)
+}
+val inputName = EditText(this).apply {
+hint = "Название (например: ЗУ №2 или Гараж)"
+}
+val inputIp = EditText(this).apply {
+hint = "IP-адрес (например: 192.168.1.102)"
+}
+layout.addView(inputName)
+layout.addView(inputIp)
+AlertDialog.Builder(this)
+.setTitle("Добавить зарядное устройство")
+.setView(layout)
+.setPositiveButton("Сохранить") { _, _ ->
+val ip = inputIp.text.toString().trim()
+val name = inputName.text.toString().trim().ifEmpty { "ЗУ #${devices.size + 1}" }
+if (ip.isNotEmpty()) {
+devices.add(name to ip)
+saveDevicesList()
+refreshSpinner(devices.lastIndex)
+loadCurrentDevice()
+}
+}
+.setNegativeButton("Отмена", null)
+.show()
+}
+private fun deleteCurrentDevice() {
+if (devices.size <= 1) {
+Toast.makeText(this, "Нельзя удалить последний адрес", Toast.LENGTH_SHORT).show()
+return
+}
+val idx = spinnerDevices.selectedItemPosition
+if (idx in devices.indices) {
+devices.removeAt(idx)
+saveDevicesList()
+refreshSpinner(0)
+loadCurrentDevice()
+}
+}
+@SuppressLint("SetJavaScriptEnabled")
+private fun setupWebView() {
+webView.settings.apply {
+javaScriptEnabled = true
+domStorageEnabled = true
+databaseEnabled = true
+useWideViewPort = true
+loadWithOverviewMode = true
+builtInZoomControls = true
+displayZoomControls = false
+cacheMode = WebSettings.LOAD_NO_CACHE
+}
+webView.webChromeClient = object : WebChromeClient() {
+override fun onProgressChanged(view: WebView?, newProgress: Int) {
+progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+progressBar.progress = newProgress
+}
+override fun onShowFileChooser(
+webView: WebView?,
+filePathCallback: ValueCallback<Array>?,
+fileChooserParams: FileChooserParams?
+): Boolean {
+this@MainActivity.filePathCallback?.onReceiveValue(null)
+this@MainActivity.filePathCallback = filePathCallback
+fileChooserLauncher.launch("/")
+return true
+}
+}
+webView.webViewClient = object : WebViewClient() {
+override fun onReceivedError(
+view: WebView?,
+request: WebResourceRequest?,
+error: WebResourceError?
+) {
+if (request?.isForMainFrame == true) {
+val ip = getCurrentIp()
+val errorHtml = """
+
+Нет связи с UklonNano
+Не удалось подключиться к http://$ip
+Нажмите «+ / −» сверху → «Найти UklonNano в сети Wi-Fi», чтобы автоматически найти устройство
+""".trimIndent()
+webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+}
+}
+}
+}
+private fun setupBackNavigation() {
+onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+override fun handleOnBackPressed() {
+if (webView.canGoBack()) webView.goBack() else finish()
+}
+})
 }
 }
