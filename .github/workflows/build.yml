@@ -11,15 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-            - name: Fix XML namespaces
-        run: |
-          python3 -c '
-          for p in ["app/src/main/AndroidManifest.xml", "app/src/main/res/layout/activity_main.xml"]:
-              s = open(p).read()
-              s = s.replace("http://android.com", "http:/" + "/schemas.android.com" + "/apk/res/android")
-              open(p, "w").write(s)
-          '
-
+      - name: Fix XML namespaces
+        run: python3 -c 'import pathlib; [p.write_text(p.read_text().replace("http://android.com", "http:/" + "/://android.com" + "/apk/res/android")) for p in map(pathlib.Path, ["app/src/main/AndroidManifest.xml", "app/src/main/res/layout/activity_main.xml"])]'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -40,4 +33,5 @@ jobs:
         with:
           name: UklonNano-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
 
