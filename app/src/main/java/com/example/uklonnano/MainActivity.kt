@@ -174,7 +174,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // Определение текущей подсети смартфона (например, "192.168.1.")
     private fun getLocalSubnetPrefix(): String? {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork ?: return null
@@ -192,7 +191,6 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
-    // Многопоточное сканирование всех 254 адресов подсети
     private fun scanNetworkForDevices() {
         val prefix = getLocalSubnetPrefix()
         if (prefix == null) {
@@ -231,7 +229,6 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    // Проверка, является ли устройство зарядным устройством UklonNano
     private fun isUklonDevice(ip: String): Boolean {
         return try {
             val url = URL("http://$ip/")
@@ -253,6 +250,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Окно выбора найденных ЗУ с чекбоксами и кнопкой "Добавить все"
     private fun handleScanResults(foundIps: List<String>) {
         if (foundIps.isEmpty()) {
             AlertDialog.Builder(this)
@@ -263,30 +261,59 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        var addedCount = 0
-        var firstFoundIndex = -1
+        val displayItems = Array(foundIps.size) { i ->
+            val ip = foundIps[i]
+            val alreadySaved = devices.any { it.second == ip }
+            if (alreadySaved) "UklonNano ($ip) — уже в списке" else "UklonNano ($ip)"
+        }
 
-        for (ip in foundIps) {
-            val existingIdx = devices.indexOfFirst { it.second == ip }
-            if (existingIdx == -1) {
-                devices.add("UklonNano (${ip.substringAfterLast('.')})" to ip)
-                addedCount++
-if (firstFoundIndex == -1) firstFoundIndex = devices.lastIndex
-} else if (firstFoundIndex == -1) {
-firstFoundIndex = existingIdx
+        // По умолчанию ставим галочки на все новые (ещё не добавленные) устройства
+        val checkedItems = BooleanArray(foundIps.size) { i ->
+            devices.none { it.second == foundIps[i] }
+        }
+
+        AlertDialog.Builder(this)
+        .setTitle("Найдено устройств: ${foundIps.size}")
+.setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
+checkedItems[which] = isChecked
+}
+.setPositiveButton("Добавить выбранные") { _, _ ->
+val selectedIps = foundIps.filterIndexed { index, _ -> checkedItems[index] }
+addIpsToDevices(selectedIps)
+}
+.setNeutralButton("Добавить все") { _, _ ->
+addIpsToDevices(foundIps)
+}
+.setNegativeButton("Отмена", null)
+.show()
+}
+private fun addIpsToDevices(ipsToAdd: List) {
+if (ipsToAdd.isEmpty()) {
+Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
+return
+}
+var addedCount = 0
+var targetIndex = -1
+for (ip in ipsToAdd) {
+val existingIdx = devices.indexOfFirst { it.second == ip }
+if (existingIdx == -1) {
+devices.add("UklonNano (${ip.substringAfterLast('.')})" to ip)
+addedCount++
+if (targetIndex == -1) targetIndex = devices.lastIndex
+} else if (targetIndex == -1) {
+targetIndex = existingIdx
 }
 }
 if (addedCount > 0) {
 saveDevicesList()
+Toast.makeText(this, "Добавлено новых ЗУ: $addedCount", Toast.LENGTH_SHORT).show()
+} else {
+Toast.makeText(this, "Выбранные устройства уже были в списке", Toast.LENGTH_SHORT).show()
 }
-refreshSpinner(firstFoundIndex)
+if (targetIndex != -1) {
+refreshSpinner(targetIndex)
 loadCurrentDevice()
-AlertDialog.Builder(this)
-.setTitle("Найдено устройств: ${foundIps.size}")
-.setMessage("Обнаружены IP:\n" + foundIps.joinToString("\n") { "• $it" } +
-"\n\nВсе новые устройства добавлены в верхний список.")
-.setPositiveButton("Отлично", null)
-.show()
+}
 }
 private fun showAddDeviceDialog() {
 val layout = LinearLayout(this).apply {
@@ -349,7 +376,7 @@ progressBar.progress = newProgress
 }
 override fun onShowFileChooser(
 webView: WebView?,
-filePathCallback: ValueCallback<Array<Uri>>?,
+filePathCallback: ValueCallback<Array>?,
 fileChooserParams: FileChooserParams?
 ): Boolean {
 this@MainActivity.filePathCallback?.onReceiveValue(null)
