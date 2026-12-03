@@ -344,19 +344,7 @@ loadCurrentDevice()
 .setNegativeButton("Отмена", null)
 .show()
 }
-private fun deleteCurrentDevice() {
-if (devices.size <= 1) {
-Toast.makeText(this, "Нельзя удалить последний адрес", Toast.LENGTH_SHORT).show()
-return
-}
-val idx = spinnerDevices.selectedItemPosition
-if (idx in devices.indices) {
-devices.removeAt(idx)
-saveDevicesList()
-refreshSpinner(0)
-loadCurrentDevice()
-}
-}
+@SuppressLint("SetJavaScriptEnabled")
 @SuppressLint("SetJavaScriptEnabled")
 private fun setupWebView() {
 webView.settings.apply {
