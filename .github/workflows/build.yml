@@ -12,8 +12,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Fix XML namespaces
-        run: python3 -c 'import pathlib; old = "http:/" + "/android.com"; new = "http:/" + "/schemas.android.com" + "/apk/res/android"; [p.write_text(p.read_text().replace(old, new)) for p in map(pathlib.Path, ["app/src/main/AndroidManifest.xml", "app/src/main/res/layout/activity_main.xml"])]'
-
+        run: python3 -c 'import pathlib; old = "http:/" + "/android.com"; new = "http:/" + "/schemas.android.com" + "/apk/res/android"; files = ["app/src/main/AndroidManifest.xml", "app/src/main/res/layout/activity_main.xml", "app/src/main/res/drawable/ic_launcher_background.xml", "app/src/main/res/drawable/ic_launcher_foreground.xml", "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"]; [p.write_text(p.read_text().replace(old, new)) for p in map(pathlib.Path, files)]'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -34,5 +33,6 @@ jobs:
         with:
           name: UklonNano-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
 
 
