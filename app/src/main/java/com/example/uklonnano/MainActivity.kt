@@ -287,7 +287,7 @@ addIpsToDevices(foundIps)
 .setNegativeButton("Отмена", null)
 .show()
 }
-private fun addIpsToDevices(ipsToAdd: List) {
+private fun addIpsToDevices(ipsToAdd: List<String>) {
 if (ipsToAdd.isEmpty()) {
 Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
 return
@@ -376,7 +376,7 @@ progressBar.progress = newProgress
 }
 override fun onShowFileChooser(
 webView: WebView?,
-filePathCallback: ValueCallback<Array>?,
+filePathCallback: ValueCallback<Array<Uri>>?,
 fileChooserParams: FileChooserParams?
 ): Boolean {
 this@MainActivity.filePathCallback?.onReceiveValue(null)
