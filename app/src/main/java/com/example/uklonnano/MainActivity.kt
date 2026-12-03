@@ -349,7 +349,7 @@ progressBar.progress = newProgress
 }
 override fun onShowFileChooser(
 webView: WebView?,
-filePathCallback: ValueCallback<Array>?,
+filePathCallback: ValueCallback<Array<Uri>>?,
 fileChooserParams: FileChooserParams?
 ): Boolean {
 this@MainActivity.filePathCallback?.onReceiveValue(null)
