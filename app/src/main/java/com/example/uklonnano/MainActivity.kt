@@ -398,29 +398,37 @@ override fun onProgressChanged(view: WebView?, newProgress: Int) {
 progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
 progressBar.progress = newProgress
 }
-override fun onShowFileChooser(
-webView: WebView?,
-filePathCallback: ValueCallback<Array<Uri>>?,
-fileChooserParams: FileChooserParams?
-): Boolean {
-try {
-this@MainActivity.filePathCallback?.onReceiveValue(null)
-} catch (_: Exception) {}
-this@MainActivity.filePathCallback = filePathCallback
-return try {
-val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-addCategory(Intent.CATEGORY_OPENABLE)
-type = "/"
-}
-fileChooserLauncher.launch(intent)
-true
-} catch (e: Exception) {
-this@MainActivity.filePathCallback = null
-Toast.makeText(this@MainActivity, "Ошибка открытия проводника: ${e.message}", Toast.LENGTH_LONG).show()
-false
-}
-}
-}
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                try {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                } catch (_: Exception) {}
+                this@MainActivity.filePathCallback = filePathCallback
+
+                val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+
+                return try {
+                    fileChooserLauncher.launch(Intent.createChooser(getContentIntent, "Выберите файл прошивки"))
+                    true
+                } catch (e: Exception) {
+                    try {
+                        val fallbackIntent = Intent(Intent.ACTION_PICK)
+                        fileChooserLauncher.launch(fallbackIntent)
+                        true
+                    } catch (e2: Exception) {
+                        this@MainActivity.filePathCallback = null
+                        Toast.makeText(this@MainActivity, "Установите любой файловый менеджер", Toast.LENGTH_LONG).show()
+                        false
+                    }
+                }
+            }
+
 webView.webViewClient = object : WebViewClient() {
 override fun onReceivedError(
 view: WebView?,
