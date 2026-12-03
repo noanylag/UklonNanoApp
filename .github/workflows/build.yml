@@ -11,10 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix XML namespaces
+            - name: Fix XML namespaces
         run: |
-          sed -i 's|http://android.com|http://android.com|g' app/src/main/AndroidManifest.xml
-          sed -i 's|http://android.com|http://android.com|g' app/src/main/res/layout/activity_main.xml
+          python3 -c '
+          for p in ["app/src/main/AndroidManifest.xml", "app/src/main/res/layout/activity_main.xml"]:
+              s = open(p).read()
+              s = s.replace("http://android.com", "http:/" + "/schemas.android.com" + "/apk/res/android")
+              open(p, "w").write(s)
+          '
+
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
