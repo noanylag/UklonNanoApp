@@ -341,12 +341,40 @@ refreshSpinner(devices.lastIndex)
 loadCurrentDevice()
 }
 }
-.setNegativeButton("Отмена", null)
-.show()
-}
-@SuppressLint("SetJavaScriptEnabled")
-@SuppressLint("SetJavaScriptEnabled")
-private fun setupWebView() {
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun deleteCurrentDevice() {
+        if (devices.size <= 1) {
+            Toast.makeText(this, "Нельзя удалить последний адрес", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val idx = spinnerDevices.selectedItemPosition
+        if (idx in devices.indices) {
+            val removedName = devices[idx].first
+            devices.removeAt(idx)
+            saveDevicesList()
+
+            val nextIndex = if (idx > 0) idx - 1 else 0
+            getSharedPreferences("uklon_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putInt("selected_index", nextIndex)
+                .apply()
+
+            refreshSpinner(nextIndex)
+
+            webView.stopLoading()
+            webView.loadUrl("about:blank")
+            loadCurrentDevice()
+
+            Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[nextIndex].first}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+
 webView.settings.apply {
 javaScriptEnabled = true
 domStorageEnabled = true
