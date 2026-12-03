@@ -428,7 +428,7 @@ progressBar.progress = newProgress
                     }
                 }
             }
-
+        }
 webView.webViewClient = object : WebViewClient() {
 override fun onReceivedError(
 view: WebView?,
