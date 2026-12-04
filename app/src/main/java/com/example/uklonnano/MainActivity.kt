@@ -653,7 +653,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                             var screenW = document.documentElement.clientWidth || window.innerWidth;
                             if (!screenW || screenW < 200) return;
 
-                            var targetW = screenW - 32;
+                            var targetW = screenW - 56;
                             document.querySelectorAll('table').forEach(function(tbl) {
                                 tbl.style.zoom = '';
                                 tbl.style.transform = '';
@@ -672,7 +672,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
 
                                         // Измеряем реальный отступ от левого края экрана после масштабирования
                                         var scaledLeft = tbl.getBoundingClientRect().left;
-                                        var desiredLeft = 12; // 12px от левого края экрана
+                                        var desiredLeft = 18; // 12px от левого края экрана
                                         var shiftX = desiredLeft - scaledLeft;
                                         tbl.style.left = shiftX + 'px';
 
