@@ -649,54 +649,74 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 val fixGraphJs = """
                     (function() {
                         function fixUklonTable() {
-                            var tbl = document.querySelector('table:not(#Tabel)');
-                            if (!tbl) return;
+                            var cssText = 'html,body{max-width:100%!important;overflow-x:hidden!important;}' +
+                                'table:not(#Tabel){width:calc(100% - 20px)!important;max-width:calc(100% - 20px)!important;margin:6px 10px!important;border-collapse:collapse!important;box-sizing:border-box!important;}' +
+                                'table:not(#Tabel) th,table:not(#Tabel) td{padding:2px 1px!important;font-size:7.5px!important;white-space:normal!important;word-break:break-word!important;box-sizing:border-box!important;max-width:60px!important;}' +
+                                'table:not(#Tabel) th *,table:not(#Tabel) td *{max-width:100%!important;min-width:0!important;box-sizing:border-box!important;font-size:7.5px!important;}' +
+                                'table:not(#Tabel) select,table:not(#Tabel) input[type=text],table:not(#Tabel) input[type=number]{width:100%!important;padding:1px 0!important;margin:0!important;}' +
+                                'table:not(#Tabel) td:last-child,table:not(#Tabel) th:last-child{width:28px!important;min-width:28px!important;max-width:28px!important;white-space:nowrap!important;text-align:center!important;}' +
+                                'table:not(#Tabel) button,table:not(#Tabel) input[type=button]{display:inline-block!important;width:12px!important;height:14px!important;min-width:12px!important;max-width:12px!important;padding:0!important;margin:0 0.5px!important;font-size:9px!important;line-height:12px!important;text-align:center!important;}' +
+                                'table:not(#Tabel) input[type=checkbox]{width:10px!important;height:10px!important;margin:0!important;}';
 
-                            var box = tbl.parentElement;
-                            while (box && box !== document.body) {
-                                var st = window.getComputedStyle(box);
-                                if (st.borderStyle !== 'none' || (st.backgroundColor && st.backgroundColor !== 'rgba(0, 0, 0, 0)' && st.backgroundColor !== 'transparent')) {
-                                    break;
-                                }
-                                box = box.parentElement;
+                            var st = document.getElementById('uklon-mobile-fit-css');
+                            if (!st) {
+                                st = document.createElement('style');
+                                st.id = 'uklon-mobile-fit-css';
+                                (document.head || document.documentElement).appendChild(st);
                             }
-                            if (!box || box === document.body) box = document.body;
-
-                            tbl.style.zoom = '1';
-                            tbl.style.margin = '0 auto';
-
-                            var boxW = box.clientWidth;
-                            var cs = window.getComputedStyle(box);
-                            var padL = parseFloat(cs.paddingLeft) || 0;
-                            var padR = parseFloat(cs.paddingRight) || 0;
-
-                            var sideGap = 12;
-                            var availW = boxW - padL - padR - (sideGap * 2);
-                            var tableW = tbl.scrollWidth || tbl.offsetWidth;
-
-                            if (availW > 100 && tableW > availW) {
-                                var z = availW / tableW;
-                                tbl.style.zoom = z.toFixed(4);
-                                tbl.style.marginLeft = 'auto';
-                                tbl.style.marginRight = 'auto';
-                                tbl.style.display = 'table';
+                            if (st.textContent !== cssText) {
+                                st.textContent = cssText;
                             }
                         }
 
                         fixUklonTable();
-                        setTimeout(fixUklonTable, 300);
-                        setTimeout(fixUklonTable, 1000);
+                        setTimeout(fixUklonTable, 400);
+                        setTimeout(fixUklonTable, 1200);
                         setTimeout(fixUklonTable, 2500);
-                        window.addEventListener('resize', fixUklonTable);
+
+
+                        if (window._dygraphHooked) return;
+                        window._dygraphHooked = true;
+
+                        function forceRepaint(el) {
+                            if (!el) return;
+                            el.style.transform = 'translateZ(0)';
+                            el.style.opacity = '0.999';
+                            setTimeout(function() {
+                                el.style.opacity = '1';
+                            }, 50);
+                        }
+
+                        var checkTimer = setInterval(function() {
+                            if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
+                                var OrigDygraph = window.Dygraph;
+                                window.Dygraph = function(div, data, opts) {
+                                    opts = opts || {};
+                                    opts.width = Math.max(div.clientWidth || 0, 680);
+                                    opts.height = Math.max(div.clientHeight || 0, 380);
+                                    var instance = new OrigDygraph(div, data, opts);
+                                    window._lastDygraph = instance;
+
+                                    forceRepaint(div);
+                                    setTimeout(function() {
+                                        instance.resize(680, 380);
+                                        forceRepaint(div);
+                                    }, 250);
+                                    setTimeout(function() {
+                                        instance.resize(680, 380);
+                                        forceRepaint(div);
+                                    }, 1000);
+                                    return instance;
+                                };
+                                window.Dygraph.prototype = OrigDygraph.prototype;
+                                window.Dygraph._patched = true;
+                                clearInterval(checkTimer);
+                            }
+                        }, 200);
                     })();
                 """.trimIndent()
                 view?.evaluateJavascript(fixGraphJs, null)
-            } // <--- 1. Закрывает onPageFinished
-
-            override fun onReceivedError(...) {
-                // ваш код обработки ошибок
-            } // <--- 2. Закрывает onReceivedError
-        } // <--- 3. Закрывает object : WebViewClient()
+            }
 
 
 
