@@ -11,7 +11,7 @@
         android:background="#1E1E1E"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="8dp">
+        android:paddingHorizontal="6dp">
 
         <Spinner
             android:id="@+id/spinnerDevices"
@@ -25,18 +25,33 @@
             style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minWidth="48dp"
+            android:minWidth="42dp"
+            android:paddingHorizontal="6dp"
             android:text="+ / −"
             android:textColor="#FFFFFF"
-            android:textSize="16sp" />
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btnResetZoom"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="48dp"
+            android:paddingHorizontal="6dp"
+            android:text="100%"
+            android:textColor="#FFD600"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/btnReload"
             style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="48dp"
+            android:paddingHorizontal="6dp"
             android:text="Обновить"
-            android:textColor="#00E5FF" />
+            android:textColor="#00E5FF"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <ProgressBar
@@ -54,4 +69,3 @@
         android:layout_height="match_parent" />
 
 </LinearLayout>
-
