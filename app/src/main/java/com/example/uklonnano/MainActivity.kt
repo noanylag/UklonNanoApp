@@ -653,7 +653,6 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                             var screenW = document.documentElement.clientWidth || window.innerWidth;
                             if (!screenW || screenW < 200) return;
 
-                            // Ограничиваем ширину всех блоков рамки шириной экрана телефона
                             document.querySelectorAll('div, fieldset, form, center').forEach(function(el) {
                                 if (el.offsetWidth > screenW) {
                                     el.style.maxWidth = (screenW - 8) + 'px';
@@ -661,8 +660,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                                 }
                             });
 
-                            // Масштабируем каждую таблицу, которая шире экрана (с учётом отступов рамки ~28px)
-                            var targetW = screenW - 28;
+                            var targetW = screenW - 24;
                             document.querySelectorAll('table').forEach(function(tbl) {
                                 tbl.style.zoom = 1;
                                 var w = tbl.getBoundingClientRect().width || tbl.scrollWidth;
@@ -670,6 +668,13 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                                     var ratio = targetW / w;
                                     if (ratio > 0.3) {
                                         tbl.style.zoom = ratio;
+                                        tbl.style.marginLeft = '0px';
+                                        tbl.style.marginRight = 'auto';
+                                        if (tbl.parentElement) {
+                                            tbl.parentElement.style.textAlign = 'left';
+                                            tbl.parentElement.style.paddingLeft = '4px';
+                                            tbl.parentElement.style.paddingRight = '4px';
+                                        }
                                     }
                                 }
                             });
@@ -681,9 +686,6 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
 
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
-
-
-
 
                         function forceRepaint(el) {
                             if (!el) return;
