@@ -653,7 +653,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                             var screenW = document.documentElement.clientWidth || window.innerWidth;
                             if (!screenW || screenW < 200) return;
 
-                            var targetW = screenW - 24;
+                            var targetW = screenW - 32;
                             document.querySelectorAll('table').forEach(function(tbl) {
                                 tbl.style.zoom = '';
                                 tbl.style.transform = '';
@@ -661,7 +661,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                                 tbl.style.left = '0px';
 
                                 var rect = tbl.getBoundingClientRect();
-                                var w = rect.width || tbl.scrollWidth;
+                                var w = Math.max(rect.width, tbl.scrollWidth);
                                 var h = rect.height || tbl.offsetHeight;
 
                                 if (w > targetW) {
