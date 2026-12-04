@@ -645,56 +645,72 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
         }
 
         webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                val fixGraphJs = """
-                    (function() {
-                        function fitWideTables() {
-                            var screenW = document.documentElement.clientWidth || window.innerWidth;
-                            if (!screenW || screenW < 200) return;
+override fun onPageFinished(view: WebView?, url: String?) {
+    super.onPageFinished(view, url)
+    val fixGraphJs = """
+        (function() {
+            // === НАЧАЛО ВСТАВКИ: запрет горизонтального скролла на уровне страницы ===
+            document.documentElement.style.overflowX = 'hidden';
+            document.body.style.overflowX = 'hidden';
+            // === КОНЕЦ ВСТАВКИ ===
 
-                            document.querySelectorAll('table').forEach(function(tbl) {
-                                tbl.style.zoom = '';
-                                tbl.style.transform = '';
-                                tbl.style.position = 'relative';
-                                tbl.style.left = '0px';
+            function fitWideTables() {
+                var screenW = document.documentElement.clientWidth || window.innerWidth;
+                if (!screenW || screenW < 200) return;
 
-                                var rect = tbl.getBoundingClientRect();
-                                var w = Math.max(rect.width, tbl.scrollWidth);
-                                var h = rect.height || tbl.offsetHeight;
+                document.querySelectorAll('table').forEach(function(tbl) {
+                    // Сброс прошлых трансформаций
+                    tbl.style.zoom = '';
+                    tbl.style.transform = '';
+                    tbl.style.position = '';
+                    tbl.style.left = '';
+                    tbl.style.transformOrigin = '';
+                    var oldWrap = tbl.parentElement;
+                    if (oldWrap && oldWrap.classList && oldWrap.classList.contains('fit-wrap')) {
+                        oldWrap.style.height = '';
+                    }
 
-                                // Применяем только к широкой таблице шагов (шире 600px)
-                                if (w > 600 && w > screenW * 0.85) {
-                                    // Оставляем гарантированный запас под синюю рамку и её отступы (умножаем на 0.92)
-                                    var ratio = ((screenW - 24) / w) * 0.92;
-                                    if (ratio > 0.2 && ratio < 1) {
-                                        tbl.style.transformOrigin = 'top left';
-                                        tbl.style.transform = 'scale(' + ratio + ')';
+                    // Ищем реального родителя-контейнер (голубое поле)
+                    var container = tbl.parentElement;
+                    if (container && container.tagName === 'CENTER') container = container.parentElement;
 
-                                        // Центрируем уменьшенную таблицу строго по середине экрана
-                                        var scaledLeft = tbl.getBoundingClientRect().left;
-                                        var finalWidth = w * ratio;
-                                        var desiredLeft = (screenW - finalWidth) / 2;
-                                        tbl.style.left = (desiredLeft - scaledLeft) + 'px';
+                    var cs = window.getComputedStyle(container);
+                    var padL = parseFloat(cs.paddingLeft) || 0;
+                    var padR = parseFloat(cs.paddingRight) || 0;
+                    var availW = container.clientWidth - padL - padR;
+                    if (availW < 100) availW = screenW - 24;
 
-                                        var p = tbl.parentElement;
-                                        if (p && p.tagName === 'CENTER') p = p.parentElement;
-                                        if (p) {
-                                            p.style.height = Math.ceil(h * ratio + 16) + 'px';
-                                        }
-                                    }
-                                }
-                            });
+                    var rect = tbl.getBoundingClientRect();
+                    var w = Math.max(rect.width, tbl.scrollWidth);
+                    var h = tbl.offsetHeight || rect.height;
+
+                    if (w > availW) {
+                        var ratio = (availW - 8) / w;
+                        if (ratio > 0.2 && ratio < 1) {
+                            tbl.style.transformOrigin = 'top left';
+                            tbl.style.transform = 'scale(' + ratio + ')';
+                            tbl.style.position = 'relative';
+                            tbl.style.left = '0px';
+
+                            var p = tbl.parentElement;
+                            if (p && p.tagName === 'CENTER') p = p.parentElement;
+                            if (p) {
+                                p.style.height = Math.ceil(h * ratio + 8) + 'px';
+                            }
                         }
+                    }
+                });
+            }
 
+            fitWideTables();
+            setTimeout(fitWideTables, 500);
+            setTimeout(fitWideTables, 1500);
+            window.addEventListener('resize', fitWideTables);
 
-                        fitWideTables();
-                        setTimeout(fitWideTables, 500);
-                        setTimeout(fitWideTables, 1500);
-                        window.addEventListener('resize', fitWideTables);
+            if (window._dygraphHooked) return;
+            window._dygraphHooked = true;
 
-                        if (window._dygraphHooked) return;
-                        window._dygraphHooked = true;
+            // ... дальше идёт ваш код с forceRepaint, Dygraph patch и т.д. без изменений ...
 
 
 
