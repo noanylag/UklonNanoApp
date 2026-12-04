@@ -650,10 +650,12 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                     (function() {
                         function fixUklonTable() {
                             var cssText = 'html,body{max-width:100%!important;overflow-x:hidden!important;}' +
-                                'table:not(#Tabel){width:calc(100% - 20px)!important;max-width:calc(100% - 20px)!important;margin:6px 10px!important;table-layout:fixed!important;border-collapse:collapse!important;box-sizing:border-box!important;}' +
-                                'table:not(#Tabel) th,table:not(#Tabel) td{padding:2px 1px!important;font-size:8px!important;overflow:hidden!important;box-sizing:border-box!important;}' +
-                                'table:not(#Tabel) select,table:not(#Tabel) input[type=text],table:not(#Tabel) input[type=number]{width:100%!important;min-width:0!important;max-width:100%!important;font-size:8px!important;padding:1px 0!important;margin:0!important;box-sizing:border-box!important;}' +
-                                'table:not(#Tabel) button,table:not(#Tabel) input[type=button]{min-width:0!important;width:auto!important;padding:1px 2px!important;margin:0 1px!important;font-size:8px!important;line-height:1!important;}' +
+                                'table:not(#Tabel){width:calc(100% - 20px)!important;max-width:calc(100% - 20px)!important;margin:6px 10px!important;border-collapse:collapse!important;box-sizing:border-box!important;}' +
+                                'table:not(#Tabel) th,table:not(#Tabel) td{padding:2px 1px!important;font-size:7.5px!important;white-space:normal!important;word-break:break-word!important;box-sizing:border-box!important;max-width:60px!important;}' +
+                                'table:not(#Tabel) th *,table:not(#Tabel) td *{max-width:100%!important;min-width:0!important;box-sizing:border-box!important;font-size:7.5px!important;}' +
+                                'table:not(#Tabel) select,table:not(#Tabel) input[type=text],table:not(#Tabel) input[type=number]{width:100%!important;padding:1px 0!important;margin:0!important;}' +
+                                'table:not(#Tabel) td:last-child,table:not(#Tabel) th:last-child{width:28px!important;min-width:28px!important;max-width:28px!important;white-space:nowrap!important;text-align:center!important;}' +
+                                'table:not(#Tabel) button,table:not(#Tabel) input[type=button]{display:inline-block!important;width:12px!important;height:14px!important;min-width:12px!important;max-width:12px!important;padding:0!important;margin:0 0.5px!important;font-size:9px!important;line-height:12px!important;text-align:center!important;}' +
                                 'table:not(#Tabel) input[type=checkbox]{width:10px!important;height:10px!important;margin:0!important;}';
 
                             var st = document.getElementById('uklon-mobile-fit-css');
@@ -671,6 +673,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                         setTimeout(fixUklonTable, 400);
                         setTimeout(fixUklonTable, 1200);
                         setTimeout(fixUklonTable, 2500);
+
 
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
