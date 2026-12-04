@@ -75,6 +75,8 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnManageIp).setOnClickListener { showManageDialog() }
         findViewById<Button>(R.id.btnReload).setOnClickListener { loadCurrentDevice() }
+		findViewById<Button>(R.id.btnResetZoom).setOnClickListener { resetPageZoom() }
+
 
         setupWebView()
         setupBackNavigation()
@@ -173,6 +175,21 @@ class MainActivity : AppCompatActivity() {
         val ip = getCurrentIp()
         webView.loadUrl("http://$ip")
     }
+	    private fun resetPageZoom() {
+        // Возвращаем масштаб страницы WebView к исходному (100%) и прокручиваем в левый край
+        webView.setInitialScale(100)
+        while (webView.zoomOut()) {
+            // Плавно сбрасываем приближение до минимального (100%)
+        }
+        webView.scrollTo(0, webView.scrollY)
+        // Если на странице открыт график Dygraphs, также сбрасываем его внутренний зум
+        webView.evaluateJavascript(
+            "if (window._lastDygraph) { window._lastDygraph.resetZoom(); }",
+            null
+        )
+        Toast.makeText(this, "Масштаб 100%", Toast.LENGTH_SHORT).show()
+    }
+
 
     private fun showManageDialog() {
         val options = arrayOf(
