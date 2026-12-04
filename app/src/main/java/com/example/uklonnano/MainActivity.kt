@@ -659,74 +659,99 @@ function fitWideTables() {
     if (!screenW || screenW < 200) return;
 
     document.querySelectorAll('table').forEach(function(tbl) {
-        // Пропускаем верхнюю таблицу текущих параметров (#Tabel)
         if (tbl.id === 'Tabel' || (tbl.rows.length > 0 && tbl.rows[0].cells.length <= 3)) return;
+        // Пропускаем скрытые таблицы
+        if (tbl.offsetParent === null) return;
 
-        // Сбрасываем старые трансформации перед замером
+        // Находим голубой блок настроек (#SettingsView или ближайший контейнер с фоном/рамкой)
+        var box = tbl.closest('#SettingsView');
+        if (!box) {
+            box = tbl.parentElement;
+            while (box && box !== document.body) {
+                var csBox = window.getComputedStyle(box);
+                if (csBox.borderStyle !== 'none' || csBox.backgroundImage !== 'none' ||
+                    (csBox.backgroundColor && csBox.backgroundColor !== 'rgba(0, 0, 0, 0)' && csBox.backgroundColor !== 'transparent')) {
+                    break;
+                }
+                box = box.parentElement;
+            }
+        }
+        if (!box || box === document.body) box = tbl.parentElement;
+
+        // Сбрасываем трансформацию, чтобы узнать натуральную ширину таблицы
+        var prevTransform = tbl.style.transform;
+        tbl.style.transform = 'none';
         tbl.style.zoom = '';
-        tbl.style.transform = '';
-        tbl.style.position = '';
-        tbl.style.left = '';
-        tbl.style.top = '';
-        tbl.style.margin = '';
-        tbl.style.transformOrigin = '';
+        tbl.style.width = 'auto';
 
-        // Находим блок настроек #SettingsView (или ближайший родительский div)
-        var box = tbl.closest('#SettingsView') || tbl.parentElement;
+        var naturalW = tbl.scrollWidth || tbl.getBoundingClientRect().width;
+        var naturalH = tbl.scrollHeight || tbl.offsetHeight;
+
+        var boxRect = box.getBoundingClientRect();
         var cs = window.getComputedStyle(box);
         var padL = parseFloat(cs.paddingLeft) || 0;
         var padR = parseFloat(cs.paddingRight) || 0;
 
-        // Внутренняя чистая ширина #SettingsView без учёта его собственного padding
-        var innerW = box.clientWidth - padL - padR;
+        // Реальная внутренняя ширина голубого поля минус желаемые отступы (по 12px с каждой стороны)
+        var sideGap = 12;
+        var innerBoxW = (boxRect.width > 50 ? boxRect.width : screenW - 20) - padL - padR;
+        var targetW = innerBoxW - (sideGap * 2);
 
-        // Желаемый дополнительный отступ от внутренних границ (по 8px слева и справа)
-        var sideMargin = 8;
-        var availW = innerW - (sideMargin * 2);
-        if (availW < 100) availW = screenW - 40;
+        if (naturalW > targetW && targetW > 100) {
+            var ratio = targetW / naturalW;
 
-        var rect = tbl.getBoundingClientRect();
-        var w = Math.max(rect.width, tbl.scrollWidth);
-        var h = tbl.offsetHeight || rect.height;
-
-        if (w > availW) {
-            var ratio = availW / w;
-            if (ratio > 0.2 && ratio < 1) {
-                var wrapper = tbl.parentElement;
-                if (!wrapper.classList.contains('uklon-table-fit-wrap')) {
-                    wrapper = document.createElement('div');
-                    wrapper.className = 'uklon-table-fit-wrap';
-                    wrapper.style.overflow = 'hidden';
-                    wrapper.style.boxSizing = 'border-box';
-                    wrapper.style.padding = '0';
-                    tbl.parentNode.insertBefore(wrapper, tbl);
-                    wrapper.appendChild(tbl);
-                }
-
-                var scaledW = Math.floor(w * ratio);
-                var scaledH = Math.ceil(h * ratio);
-
-                // Задаём точные размеры обёртке и центрируем её внутри #SettingsView
-                wrapper.style.width = scaledW + 'px';
-                wrapper.style.height = scaledH + 'px';
-                wrapper.style.margin = '6px auto';
-
-                tbl.style.transformOrigin = 'top left';
-                tbl.style.transform = 'scale(' + ratio + ')';
-                tbl.style.position = 'relative';
-                tbl.style.left = '0px';
-                tbl.style.top = '0px';
+            var wrapper = tbl.parentElement;
+            if (!wrapper || !wrapper.classList.contains('uklon-table-fit-wrap')) {
+                wrapper = document.createElement('div');
+                wrapper.className = 'uklon-table-fit-wrap';
+                tbl.parentNode.insertBefore(wrapper, tbl);
+                wrapper.appendChild(tbl);
             }
+
+            var finalW = Math.floor(naturalW * ratio);
+            var finalH = Math.ceil(naturalH * ratio);
+
+            // Жёстко ограничиваем обёртку и центрируем её внутри голубого блока
+            wrapper.style.cssText =
+                'display: block !important;' +
+                'width: ' + finalW + 'px !important;' +
+                'max-width: ' + finalW + 'px !important;' +
+                'height: ' + finalH + 'px !important;' +
+                'margin: 6px auto !important;' +
+                'padding: 0 !important;' +
+                'overflow: hidden !important;' +
+                'border: none !important;' +
+                'background: transparent !important;' +
+                'position: relative !important;';
+
+            tbl.style.cssText +=
+                ';transform-origin: top left !important;' +
+                'transform: scale(' + ratio + ') !important;' +
+                'position: absolute !important;' +
+                'left: 0px !important;' +
+                'top: 0px !important;' +
+                'margin: 0 !important;';
+        } else {
+            tbl.style.transform = prevTransform;
         }
     });
 }
 
+fitWideTables();
+setTimeout(fitWideTables, 300);
+setTimeout(fitWideTables, 1000);
+setTimeout(fitWideTables, 2500);
+window.addEventListener('resize', fitWideTables);
 
+// Автоматический пересчёт при любом изменении DOM (открытие настроек, смена скина, обновление данных)
+if (!window._uklonTableObserver) {
+    window._uklonTableObserver = new MutationObserver(function() {
+        clearTimeout(window._uklonFitTimer);
+        window._uklonFitTimer = setTimeout(fitWideTables, 150);
+    });
+    window._uklonTableObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+}
 
-            fitWideTables();
-            setTimeout(fitWideTables, 500);
-            setTimeout(fitWideTables, 1500);
-            window.addEventListener('resize', fitWideTables);
 
             if (window._dygraphHooked) return;
             window._dygraphHooked = true;
