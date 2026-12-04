@@ -662,18 +662,21 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
 
                             var targetW = screenW - 24;
                             document.querySelectorAll('table').forEach(function(tbl) {
-                                tbl.style.zoom = 1;
-                                var w = tbl.getBoundingClientRect().width || tbl.scrollWidth;
+                                tbl.style.zoom = '';
+                                tbl.style.transform = '';
+                                var w = tbl.offsetWidth || tbl.scrollWidth;
+                                var h = tbl.offsetHeight;
                                 if (w > targetW) {
                                     var ratio = targetW / w;
                                     if (ratio > 0.3) {
-                                        tbl.style.zoom = ratio;
+                                        tbl.style.transformOrigin = 'top left';
+                                        tbl.style.transform = 'scale(' + ratio + ')';
                                         tbl.style.marginLeft = '0px';
-                                        tbl.style.marginRight = 'auto';
-                                        if (tbl.parentElement) {
-                                            tbl.parentElement.style.textAlign = 'left';
-                                            tbl.parentElement.style.paddingLeft = '4px';
-                                            tbl.parentElement.style.paddingRight = '4px';
+                                        var p = tbl.parentElement;
+                                        if (p) {
+                                            p.style.textAlign = 'left';
+                                            p.style.overflow = 'hidden';
+                                            p.style.height = Math.ceil(h * ratio + 12) + 'px';
                                         }
                                     }
                                 }
@@ -686,6 +689,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
 
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
+
 
                         function forceRepaint(el) {
                             if (!el) return;
