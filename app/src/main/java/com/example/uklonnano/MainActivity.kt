@@ -643,6 +643,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 }
             }
         }
+        webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val fixGraphJs = """
@@ -651,7 +652,6 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                             var tbl = document.querySelector('table:not(#Tabel)');
                             if (!tbl) return;
 
-                            // Находим голубой контейнер вокруг таблицы
                             var box = tbl.parentElement;
                             while (box && box !== document.body) {
                                 var st = window.getComputedStyle(box);
@@ -662,7 +662,6 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                             }
                             if (!box || box === document.body) box = document.body;
 
-                            // Сбрасываем прошлый zoom для точного замера натуральной ширины
                             tbl.style.zoom = '1';
                             tbl.style.margin = '0 auto';
 
@@ -671,7 +670,6 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                             var padL = parseFloat(cs.paddingLeft) || 0;
                             var padR = parseFloat(cs.paddingRight) || 0;
 
-                            // Чистая ширина голубого поля минус по 12px отступа слева и справа
                             var sideGap = 12;
                             var availW = boxW - padL - padR - (sideGap * 2);
                             var tableW = tbl.scrollWidth || tbl.offsetWidth;
@@ -693,8 +691,12 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                     })();
                 """.trimIndent()
                 view?.evaluateJavascript(fixGraphJs, null)
-            }
+            } // <--- 1. Закрывает onPageFinished
 
+            override fun onReceivedError(...) {
+                // ваш код обработки ошибок
+            } // <--- 2. Закрывает onReceivedError
+        } // <--- 3. Закрывает object : WebViewClient()
 
 
 
