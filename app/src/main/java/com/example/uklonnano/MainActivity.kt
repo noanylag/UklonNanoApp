@@ -479,11 +479,24 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
             }
         }
 
-webView.webChromeClient = object : WebChromeClient() {
-override fun onProgressChanged(view: WebView?, newProgress: Int) {
-progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
-progressBar.progress = newProgress
-}
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+                progressBar.progress = newProgress
+            }
+
+            // Выводим ошибки JS на экран, чтобы сразу видеть, если скрипт графика ругается
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "JS Error: ${consoleMessage.message()} (строка ${consoleMessage.lineNumber()})",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                return super.onConsoleMessage(consoleMessage)
+            }
+
             @SuppressLint("SetJavaScriptEnabled")
             override fun onCreateWindow(
                 view: WebView?,
@@ -508,11 +521,15 @@ progressBar.progress = newProgress
                         loadWithOverviewMode = true
                         builtInZoomControls = true
                         displayZoomControls = false
+                        cacheMode = WebSettings.LOAD_NO_CACHE
                         userAgentString = userAgentString.replace("; wv", "")
                     }
                 }
 
-                val dialog = AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                val dialog = AlertDialog.Builder(
+                    this@MainActivity,
+                    android.R.style.Theme_Black_NoTitleBar_Fullscreen
+                )
                     .setView(popupWebView)
                     .setNegativeButton("Закрыть график") { d, _ ->
                         popupWebView.destroy()
@@ -524,8 +541,35 @@ progressBar.progress = newProgress
                     override fun onCloseWindow(window: WebView?) {
                         dialog.dismiss()
                     }
+
+                    override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
+                        if (cm?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "График JS: ${cm.message()}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        return super.onConsoleMessage(cm)
+                    }
+
+                    override fun onShowFileChooser(
+                        w: WebView?,
+                        cb: ValueCallback<Array<Uri>>?,
+                        params: FileChooserParams?
+                    ): Boolean {
+                        return this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
+                    }
                 }
-                popupWebView.webViewClient = WebViewClient()
+
+                popupWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        return false
+                    }
+                }
 
                 dialog.show()
 
@@ -534,8 +578,6 @@ progressBar.progress = newProgress
                 resultMsg?.sendToTarget()
                 return true
             }
-
-
 
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -553,7 +595,7 @@ progressBar.progress = newProgress
                 }
 
                 return try {
-                    fileChooserLauncher.launch(Intent.createChooser(getContentIntent, "Выберите файл прошивки"))
+                    fileChooserLauncher.launch(Intent.createChooser(getContentIntent, "Выберите файл"))
                     true
                 } catch (e: Exception) {
                     try {
@@ -568,6 +610,7 @@ progressBar.progress = newProgress
                 }
             }
         }
+
 webView.webViewClient = object : WebViewClient() {
 override fun onReceivedError(
 view: WebView?,
