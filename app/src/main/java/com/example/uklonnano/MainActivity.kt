@@ -389,7 +389,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
         webView.settings.apply {
             javaScriptEnabled = true
             javaScriptCanOpenWindowsAutomatically = true
-            setSupportMultipleWindows(true) // Разрешаем перехват window.open() для графиков
+            setSupportMultipleWindows(true)
             domStorageEnabled = true
             databaseEnabled = true
             allowFileAccess = true
@@ -403,8 +403,11 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
             loadWithOverviewMode = true
             builtInZoomControls = true
             displayZoomControls = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
+            cacheMode = WebSettings.LOAD_DEFAULT
+            // Убираем метку "; wv", чтобы скрипты логгера считали приложение полноценным Chrome
+            userAgentString = userAgentString.replace("; wv", "")
         }
+
 
         webView.addJavascriptInterface(object {
             @JavascriptInterface
@@ -481,29 +484,58 @@ override fun onProgressChanged(view: WebView?, newProgress: Int) {
 progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
 progressBar.progress = newProgress
 }
+            @SuppressLint("SetJavaScriptEnabled")
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: android.os.Message?
             ): Boolean {
-                val newWebView = WebView(this@MainActivity)
-                newWebView.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?
-                    ): Boolean {
-                        request?.url?.toString()?.let { url ->
-                            this@MainActivity.webView.loadUrl(url)
-                        }
-                        return true
+                val popupWebView = WebView(this@MainActivity).apply {
+                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        databaseEnabled = true
+                        allowFileAccess = true
+                        allowContentAccess = true
+                        @Suppress("DEPRECATION")
+                        allowFileAccessFromFileURLs = true
+                        @Suppress("DEPRECATION")
+                        allowUniversalAccessFromFileURLs = true
+                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        useWideViewPort = true
+                        loadWithOverviewMode = true
+                        builtInZoomControls = true
+                        displayZoomControls = false
+                        userAgentString = userAgentString.replace("; wv", "")
                     }
                 }
+
+                val dialog = AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                    .setView(popupWebView)
+                    .setNegativeButton("Закрыть график") { d, _ ->
+                        popupWebView.destroy()
+                        d.dismiss()
+                    }
+                    .create()
+
+                popupWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        dialog.dismiss()
+                    }
+                }
+                popupWebView.webViewClient = WebViewClient()
+
+                dialog.show()
+
                 val transport = resultMsg?.obj as? WebView.WebViewTransport
-                transport?.webView = newWebView
+                transport?.webView = popupWebView
                 resultMsg?.sendToTarget()
                 return true
             }
+
+
 
             override fun onShowFileChooser(
                 webView: WebView?,
