@@ -433,7 +433,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
             allowUniversalAccessFromFileURLs = true
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             useWideViewPort = true
-            loadWithOverviewMode = false // Не сжимаем страницу, чтобы 100vh не превращалось в 0px
+            loadWithOverviewMode = true
             builtInZoomControls = true
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_NO_CACHE
@@ -654,53 +654,45 @@ override fun onPageFinished(view: WebView?, url: String?) {
             document.body.style.overflowX = 'hidden';
             // === КОНЕЦ ВСТАВКИ ===
 
-            function fitWideTables() {
-                var screenW = document.documentElement.clientWidth || window.innerWidth;
-                if (!screenW || screenW < 200) return;
+function fitWideTables() {
+    var screenW = document.documentElement.clientWidth || window.innerWidth;
+    if (!screenW || screenW < 200) return;
 
-                document.querySelectorAll('table').forEach(function(tbl) {
-                    // Сброс прошлых трансформаций
-                    tbl.style.zoom = '';
-                    tbl.style.transform = '';
-                    tbl.style.position = '';
-                    tbl.style.left = '';
-                    tbl.style.transformOrigin = '';
-                    var oldWrap = tbl.parentElement;
-                    if (oldWrap && oldWrap.classList && oldWrap.classList.contains('fit-wrap')) {
-                        oldWrap.style.height = '';
-                    }
+    document.querySelectorAll('table').forEach(function(tbl) {
+        tbl.style.zoom = '';
+        tbl.style.transform = '';
+        tbl.style.position = '';
+        tbl.style.left = '';
+        tbl.style.transformOrigin = '';
 
-                    // Ищем реального родителя-контейнер (голубое поле)
-                    var container = tbl.parentElement;
-                    if (container && container.tagName === 'CENTER') container = container.parentElement;
+        var container = tbl.parentElement;
+        if (container && container.tagName === 'CENTER') container = container.parentElement;
 
-                    var cs = window.getComputedStyle(container);
-                    var padL = parseFloat(cs.paddingLeft) || 0;
-                    var padR = parseFloat(cs.paddingRight) || 0;
-                    var availW = container.clientWidth - padL - padR;
-                    if (availW < 100) availW = screenW - 24;
+        var cs = window.getComputedStyle(container);
+        var padL = parseFloat(cs.paddingLeft) || 0;
+        var padR = parseFloat(cs.paddingRight) || 0;
+        var availW = container.clientWidth - padL - padR;
+        if (availW < 100) availW = screenW - 24;
 
-                    var rect = tbl.getBoundingClientRect();
-                    var w = Math.max(rect.width, tbl.scrollWidth);
-                    var h = tbl.offsetHeight || rect.height;
+        var rect = tbl.getBoundingClientRect();
+        var w = Math.max(rect.width, tbl.scrollWidth);
+        var h = tbl.offsetHeight || rect.height;
 
-                    if (w > availW) {
-                        var ratio = (availW - 8) / w;
-                        if (ratio > 0.2 && ratio < 1) {
-                            tbl.style.transformOrigin = 'top left';
-                            tbl.style.transform = 'scale(' + ratio + ')';
-                            tbl.style.position = 'relative';
-                            tbl.style.left = '0px';
+        if (w > availW) {
+            var ratio = (availW - 8) / w;
+            if (ratio > 0.2 && ratio < 1) {
+                tbl.style.transformOrigin = 'top left';
+                tbl.style.transform = 'scale(' + ratio + ')';
+                tbl.style.position = 'relative';
+                tbl.style.left = '0px';
 
-                            var p = tbl.parentElement;
-                            if (p && p.tagName === 'CENTER') p = p.parentElement;
-                            if (p) {
-                                p.style.height = Math.ceil(h * ratio + 8) + 'px';
-                            }
-                        }
-                    }
-                });
+                var p = tbl.parentElement;
+                if (p && p.tagName === 'CENTER') p = p.parentElement;
+                if (p) p.style.height = Math.ceil(h * ratio + 8) + 'px';
             }
+        }
+    });
+}
 
             fitWideTables();
             setTimeout(fitWideTables, 500);
