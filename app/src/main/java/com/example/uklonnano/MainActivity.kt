@@ -397,9 +397,10 @@ loadCurrentDevice()
 Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[nextIndex].first}", Toast.LENGTH_SHORT).show()
 }
 }
-    @SuppressLint("SetJavaScriptEnabled")
+        @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        webView.setLayerType(View.LAYER_TYPE_NONE, null)
+
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -634,7 +635,15 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
 
-                        // Перехватываем создание любого графика Dygraph и принудительно задаём ему размеры
+                        function forceRepaint(el) {
+                            if (!el) return;
+                            el.style.transform = 'translateZ(0)';
+                            el.style.opacity = '0.999';
+                            setTimeout(function() {
+                                el.style.opacity = '1';
+                            }, 50);
+                        }
+
                         var checkTimer = setInterval(function() {
                             if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
                                 var OrigDygraph = window.Dygraph;
@@ -644,7 +653,17 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                                     opts.height = Math.max(div.clientHeight || 0, 380);
                                     var instance = new OrigDygraph(div, data, opts);
                                     window._lastDygraph = instance;
-                                    setTimeout(function() { instance.resize(680, 380); }, 300);
+                                    
+                                    // Принудительно заставляем Android WebView отрисовать canvas на экран
+                                    forceRepaint(div);
+                                    setTimeout(function() {
+                                        instance.resize(680, 380);
+                                        forceRepaint(div);
+                                    }, 250);
+                                    setTimeout(function() {
+                                        instance.resize(680, 380);
+                                        forceRepaint(div);
+                                    }, 1000);
                                     return instance;
                                 };
                                 window.Dygraph.prototype = OrigDygraph.prototype;
@@ -656,6 +675,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 """.trimIndent()
                 view?.evaluateJavascript(fixGraphJs, null)
             }
+
 
             override fun onReceivedError(
                 view: WebView?,
