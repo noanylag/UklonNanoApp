@@ -650,40 +650,41 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 val fixGraphJs = """
                     (function() {
                         function fitWideTables() {
-                            var screenW = document.documentElement.clientWidth || window.innerWidth;
-                            if (!screenW || screenW < 200) return;
-
-                            var targetW = screenW - 56;
                             document.querySelectorAll('table').forEach(function(tbl) {
+                                var p = tbl.parentElement;
+                                if (p && p.tagName === 'CENTER') p = p.parentElement;
+                                if (!p) return;
+
                                 tbl.style.zoom = '';
                                 tbl.style.transform = '';
                                 tbl.style.position = 'relative';
                                 tbl.style.left = '0px';
 
+                                var pRect = p.getBoundingClientRect();
+                                var availW = pRect.width - 16; // по 8px отступа внутри рамки слева и справа
+                                if (availW < 200) return;
+
                                 var rect = tbl.getBoundingClientRect();
                                 var w = Math.max(rect.width, tbl.scrollWidth);
                                 var h = rect.height || tbl.offsetHeight;
 
-                                if (w > targetW) {
-                                    var ratio = targetW / w;
+                                if (w > availW) {
+                                    var ratio = availW / w;
                                     if (ratio > 0.25) {
                                         tbl.style.transformOrigin = 'top left';
                                         tbl.style.transform = 'scale(' + ratio + ')';
 
-                                        // Измеряем реальный отступ от левого края экрана после масштабирования
+                                        // Выравниваем ровно на 8px правее левой границы самой рамки
                                         var scaledLeft = tbl.getBoundingClientRect().left;
-                                        var desiredLeft = 18; // 12px от левого края экрана
-                                        var shiftX = desiredLeft - scaledLeft;
-                                        tbl.style.left = shiftX + 'px';
+                                        var desiredLeft = pRect.left + 8;
+                                        tbl.style.left = (desiredLeft - scaledLeft) + 'px';
 
-                                        var p = tbl.parentElement;
-                                        if (p) {
-                                            p.style.height = Math.ceil(h * ratio + 16) + 'px';
-                                        }
+                                        p.style.height = Math.ceil(h * ratio + 16) + 'px';
                                     }
                                 }
                             });
                         }
+
                         fitWideTables();
                         setTimeout(fitWideTables, 500);
                         setTimeout(fitWideTables, 1500);
