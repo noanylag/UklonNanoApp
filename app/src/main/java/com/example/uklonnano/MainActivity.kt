@@ -650,23 +650,39 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 val fixGraphJs = """
                     (function() {
                         function fitWideTables() {
-                            var tables = document.querySelectorAll('table');
-                            tables.forEach(function(tbl) {
-                                var parent = tbl.parentElement;
-                                if (parent && tbl.scrollWidth > parent.clientWidth && parent.clientWidth > 200) {
-                                    var ratio = (parent.clientWidth - 8) / tbl.scrollWidth;
-                                    if (ratio < 1 && ratio > 0.35) {
+                            var screenW = document.documentElement.clientWidth || window.innerWidth;
+                            if (!screenW || screenW < 200) return;
+
+                            // Ограничиваем ширину всех блоков рамки шириной экрана телефона
+                            document.querySelectorAll('div, fieldset, form, center').forEach(function(el) {
+                                if (el.offsetWidth > screenW) {
+                                    el.style.maxWidth = (screenW - 8) + 'px';
+                                    el.style.boxSizing = 'border-box';
+                                }
+                            });
+
+                            // Масштабируем каждую таблицу, которая шире экрана (с учётом отступов рамки ~28px)
+                            var targetW = screenW - 28;
+                            document.querySelectorAll('table').forEach(function(tbl) {
+                                tbl.style.zoom = 1;
+                                var w = tbl.getBoundingClientRect().width || tbl.scrollWidth;
+                                if (w > targetW) {
+                                    var ratio = targetW / w;
+                                    if (ratio > 0.3) {
                                         tbl.style.zoom = ratio;
                                     }
                                 }
                             });
                         }
                         fitWideTables();
-                        setTimeout(fitWideTables, 600);
+                        setTimeout(fitWideTables, 500);
+                        setTimeout(fitWideTables, 1500);
                         window.addEventListener('resize', fitWideTables);
 
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
+
+
 
 
                         function forceRepaint(el) {
