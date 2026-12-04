@@ -698,6 +698,32 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
 
 
 }
+    // Принудительная перекомпоновка WebView после нажатий (заменяет блокировку/разблокировку экрана для отрисовки Dygraphs)
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev?.action == android.view.MotionEvent.ACTION_UP) {
+            // Запускаем перерисовку через 1.5 сек и 4 сек (время загрузки CSV с ESP8266)
+            val delays = longArrayOf(1500L, 4000L)
+            for (delay in delays) {
+                webView.postDelayed({
+                    if (isFinishing || isDestroyed) return@postDelayed
+                    val params = webView.layoutParams
+                    val origHeight = webView.height
+                    if (origHeight > 10) {
+                        params.height = origHeight - 1
+                        webView.layoutParams = params
+                        webView.post {
+                            params.height = LinearLayout.LayoutParams.MATCH_PARENT
+                            webView.layoutParams = params
+                            webView.invalidate()
+                        }
+                    }
+                }, delay)
+            }
+        }
+        return handled
+    }
+
 private fun setupBackNavigation() {
 onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
 override fun handleOnBackPressed() {
