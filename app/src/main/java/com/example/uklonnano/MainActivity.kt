@@ -643,114 +643,71 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 }
             }
         }
-
         webView.webViewClient = object : WebViewClient() {
-override fun onPageFinished(view: WebView?, url: String?) {
-    super.onPageFinished(view, url)
-    val fixGraphJs = """
-        (function() {
-            // === НАЧАЛО ВСТАВКИ: запрет горизонтального скролла на уровне страницы ===
-            document.documentElement.style.overflowX = 'hidden';
-            document.body.style.overflowX = 'hidden';
-            // === КОНЕЦ ВСТАВКИ ===
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val fixGraphJs = """
+                    (function() {
+                        // 🔻 ВСТАВЛЯЕМ СЮДА (НАЧАЛО) 🔻
+                        if (!document.getElementById('uklon-mobile-fit-css')) {
+                            var style = document.createElement('style');
+                            style.id = 'uklon-mobile-fit-css';
+                            style.innerHTML = `
+                                html, body {
+                                    max-width: 100% !important;
+                                    overflow-x: hidden !important;
+                                    box-sizing: border-box !important;
+                                }
+                                table:not(#Tabel) {
+                                    width: calc(100% - 16px) !important;
+                                    max-width: calc(100% - 16px) !important;
+                                    margin-left: 8px !important;
+                                    margin-right: 8px !important;
+                                    table-layout: fixed !important;
+                                    border-collapse: collapse !important;
+                                    box-sizing: border-box !important;
+                                }
+                                table:not(#Tabel) th,
+                                table:not(#Tabel) td {
+                                    padding: 2px 1px !important;
+                                    font-size: 8px !important;
+                                    overflow: hidden !important;
+                                    box-sizing: border-box !important;
+                                }
+                                table:not(#Tabel) select,
+                                table:not(#Tabel) input[type="text"],
+                                table:not(#Tabel) input[type="number"] {
+                                    width: 100% !important;
+                                    min-width: 0 !important;
+                                    max-width: 100% !important;
+                                    font-size: 8px !important;
+                                    padding: 1px 0 !important;
+                                    margin: 0 !important;
+                                    box-sizing: border-box !important;
+                                }
+                                table:not(#Tabel) button,
+                                table:not(#Tabel) input[type="button"],
+                                table:not(#Tabel) input[type="submit"] {
+                                    min-width: 0 !important;
+                                    width: auto !important;
+                                    padding: 1px 3px !important;
+                                    margin: 0 1px !important;
+                                    font-size: 9px !important;
+                                    line-height: 1 !important;
+                                }
+                                table:not(#Tabel) input[type="checkbox"] {
+                                    width: 11px !important;
+                                    height: 11px !important;
+                                    margin: 0 !important;
+                                }
+                            `;
+                            document.head.appendChild(style);
+                        }
+                        // 🔺 КОНЕЦ ВСТАВКИ 🔺
 
-function fitWideTables() {
-    var screenW = document.documentElement.clientWidth || window.innerWidth;
-    if (!screenW || screenW < 200) return;
+                        if (window._dygraphHooked) return;
+                        window._dygraphHooked = true;
 
-    document.querySelectorAll('table').forEach(function(tbl) {
-        if (tbl.id === 'Tabel' || (tbl.rows.length > 0 && tbl.rows[0].cells.length <= 3)) return;
-        // Пропускаем скрытые таблицы
-        if (tbl.offsetParent === null) return;
-
-        // Находим голубой блок настроек (#SettingsView или ближайший контейнер с фоном/рамкой)
-        var box = tbl.closest('#SettingsView');
-        if (!box) {
-            box = tbl.parentElement;
-            while (box && box !== document.body) {
-                var csBox = window.getComputedStyle(box);
-                if (csBox.borderStyle !== 'none' || csBox.backgroundImage !== 'none' ||
-                    (csBox.backgroundColor && csBox.backgroundColor !== 'rgba(0, 0, 0, 0)' && csBox.backgroundColor !== 'transparent')) {
-                    break;
-                }
-                box = box.parentElement;
-            }
-        }
-        if (!box || box === document.body) box = tbl.parentElement;
-
-        // Сбрасываем трансформацию, чтобы узнать натуральную ширину таблицы
-        var prevTransform = tbl.style.transform;
-        tbl.style.transform = 'none';
-        tbl.style.zoom = '';
-        tbl.style.width = 'auto';
-
-        var naturalW = tbl.scrollWidth || tbl.getBoundingClientRect().width;
-        var naturalH = tbl.scrollHeight || tbl.offsetHeight;
-
-        var boxRect = box.getBoundingClientRect();
-        var cs = window.getComputedStyle(box);
-        var padL = parseFloat(cs.paddingLeft) || 0;
-        var padR = parseFloat(cs.paddingRight) || 0;
-
-        // Реальная внутренняя ширина голубого поля минус желаемые отступы (по 12px с каждой стороны)
-        var sideGap = 12;
-        var innerBoxW = (boxRect.width > 50 ? boxRect.width : screenW - 20) - padL - padR;
-        var targetW = innerBoxW - (sideGap * 2);
-
-        if (naturalW > targetW && targetW > 100) {
-            var ratio = targetW / naturalW;
-
-            var wrapper = tbl.parentElement;
-            if (!wrapper || !wrapper.classList.contains('uklon-table-fit-wrap')) {
-                wrapper = document.createElement('div');
-                wrapper.className = 'uklon-table-fit-wrap';
-                tbl.parentNode.insertBefore(wrapper, tbl);
-                wrapper.appendChild(tbl);
-            }
-
-            var finalW = Math.floor(naturalW * ratio);
-            var finalH = Math.ceil(naturalH * ratio);
-
-            // Жёстко ограничиваем обёртку и центрируем её внутри голубого блока
-            wrapper.style.cssText =
-                'display: block !important;' +
-                'width: ' + finalW + 'px !important;' +
-                'max-width: ' + finalW + 'px !important;' +
-                'height: ' + finalH + 'px !important;' +
-                'margin: 6px auto !important;' +
-                'padding: 0 !important;' +
-                'overflow: hidden !important;' +
-                'border: none !important;' +
-                'background: transparent !important;' +
-                'position: relative !important;';
-
-            tbl.style.cssText +=
-                ';transform-origin: top left !important;' +
-                'transform: scale(' + ratio + ') !important;' +
-                'position: absolute !important;' +
-                'left: 0px !important;' +
-                'top: 0px !important;' +
-                'margin: 0 !important;';
-        } else {
-            tbl.style.transform = prevTransform;
-        }
-    });
-}
-
-fitWideTables();
-setTimeout(fitWideTables, 300);
-setTimeout(fitWideTables, 1000);
-setTimeout(fitWideTables, 2500);
-window.addEventListener('resize', fitWideTables);
-
-// Автоматический пересчёт при любом изменении DOM (открытие настроек, смена скина, обновление данных)
-if (!window._uklonTableObserver) {
-    window._uklonTableObserver = new MutationObserver(function() {
-        clearTimeout(window._uklonFitTimer);
-        window._uklonFitTimer = setTimeout(fitWideTables, 150);
-    });
-    window._uklonTableObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
-}
 
 
             if (window._dygraphHooked) return;
