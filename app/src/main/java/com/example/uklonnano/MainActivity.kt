@@ -650,40 +650,43 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 val fixGraphJs = """
                     (function() {
                         function fitWideTables() {
-                            document.querySelectorAll('table').forEach(function(tbl) {
-                                var p = tbl.parentElement;
-                                if (p && p.tagName === 'CENTER') p = p.parentElement;
-                                if (!p) return;
+                            var screenW = document.documentElement.clientWidth || window.innerWidth;
+                            if (!screenW || screenW < 200) return;
 
+                            document.querySelectorAll('table').forEach(function(tbl) {
                                 tbl.style.zoom = '';
                                 tbl.style.transform = '';
                                 tbl.style.position = 'relative';
                                 tbl.style.left = '0px';
 
-                                var pRect = p.getBoundingClientRect();
-                                var availW = pRect.width - 16; // по 8px отступа внутри рамки слева и справа
-                                if (availW < 200) return;
-
                                 var rect = tbl.getBoundingClientRect();
                                 var w = Math.max(rect.width, tbl.scrollWidth);
                                 var h = rect.height || tbl.offsetHeight;
 
-                                if (w > availW) {
-                                    var ratio = availW / w;
-                                    if (ratio > 0.25) {
+                                // Применяем только к широкой таблице шагов (шире 600px)
+                                if (w > 600 && w > screenW * 0.85) {
+                                    // Оставляем гарантированный запас под синюю рамку и её отступы (умножаем на 0.92)
+                                    var ratio = ((screenW - 24) / w) * 0.92;
+                                    if (ratio > 0.2 && ratio < 1) {
                                         tbl.style.transformOrigin = 'top left';
                                         tbl.style.transform = 'scale(' + ratio + ')';
 
-                                        // Выравниваем ровно на 8px правее левой границы самой рамки
+                                        // Центрируем уменьшенную таблицу строго по середине экрана
                                         var scaledLeft = tbl.getBoundingClientRect().left;
-                                        var desiredLeft = pRect.left + 8;
+                                        var finalWidth = w * ratio;
+                                        var desiredLeft = (screenW - finalWidth) / 2;
                                         tbl.style.left = (desiredLeft - scaledLeft) + 'px';
 
-                                        p.style.height = Math.ceil(h * ratio + 16) + 'px';
+                                        var p = tbl.parentElement;
+                                        if (p && p.tagName === 'CENTER') p = p.parentElement;
+                                        if (p) {
+                                            p.style.height = Math.ceil(h * ratio + 16) + 'px';
+                                        }
                                     }
                                 }
                             });
                         }
+
 
                         fitWideTables();
                         setTimeout(fitWideTables, 500);
