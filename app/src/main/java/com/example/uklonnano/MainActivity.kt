@@ -659,40 +659,71 @@ function fitWideTables() {
     if (!screenW || screenW < 200) return;
 
     document.querySelectorAll('table').forEach(function(tbl) {
+        // Сбрасываем старые стили перед расчётом
         tbl.style.zoom = '';
         tbl.style.transform = '';
         tbl.style.position = '';
         tbl.style.left = '';
+        tbl.style.margin = '';
         tbl.style.transformOrigin = '';
 
-        var container = tbl.parentElement;
-        if (container && container.tagName === 'CENTER') container = container.parentElement;
+        // Пропускаем верхнюю таблицу текущих параметров (она и так вписана)
+        if (tbl.rows.length > 0 && tbl.rows[0].cells.length <= 3) return;
 
-        var cs = window.getComputedStyle(container);
-        var padL = parseFloat(cs.paddingLeft) || 0;
-        var padR = parseFloat(cs.paddingRight) || 0;
-        var availW = container.clientWidth - padL - padR;
-        if (availW < 100) availW = screenW - 24;
+        // Ищем родительский блок с фоном/рамкой (голубое поле)
+        var box = tbl.parentElement;
+        while (box && box !== document.body) {
+            var bg = window.getComputedStyle(box).backgroundColor;
+            var border = window.getComputedStyle(box).borderStyle;
+            if ((bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (border && border !== 'none')) {
+                break;
+            }
+            box = box.parentElement;
+        }
+        if (!box || box === document.body) box = tbl.parentElement;
+
+        // Задаём желаемый красивый отступ слева и справа внутри голубого поля (в пикселях)
+        var sideMargin = 10; 
+        var boxRect = box.getBoundingClientRect();
+        var availW = boxRect.width - (sideMargin * 2);
+        if (availW < 100) availW = screenW - 32;
 
         var rect = tbl.getBoundingClientRect();
         var w = Math.max(rect.width, tbl.scrollWidth);
         var h = tbl.offsetHeight || rect.height;
 
         if (w > availW) {
-            var ratio = (availW - 8) / w;
+            var ratio = availW / w;
             if (ratio > 0.2 && ratio < 1) {
+                // Создаём или находим специальную обёртку-фиксатор высоты
+                var wrapper = tbl.parentElement;
+                if (!wrapper.classList.contains('uklon-table-fit-wrap')) {
+                    wrapper = document.createElement('div');
+                    wrapper.className = 'uklon-table-fit-wrap';
+                    wrapper.style.overflow = 'hidden';
+                    wrapper.style.boxSizing = 'border-box';
+                    tbl.parentNode.insertBefore(wrapper, tbl);
+                    wrapper.appendChild(tbl);
+                }
+
+                var scaledW = Math.floor(w * ratio);
+                var scaledH = Math.ceil(h * ratio);
+
+                // Центрируем обёртку внутри голубого поля с равными отступами по бокам
+                wrapper.style.width = scaledW + 'px';
+                wrapper.style.height = scaledH + 'px';
+                wrapper.style.margin = '4px auto';
+
                 tbl.style.transformOrigin = 'top left';
                 tbl.style.transform = 'scale(' + ratio + ')';
                 tbl.style.position = 'relative';
                 tbl.style.left = '0px';
-
-                var p = tbl.parentElement;
-                if (p && p.tagName === 'CENTER') p = p.parentElement;
-                if (p) p.style.height = Math.ceil(h * ratio + 8) + 'px';
+                tbl.style.top = '0px';
             }
         }
     });
 }
+
 
             fitWideTables();
             setTimeout(fitWideTables, 500);
