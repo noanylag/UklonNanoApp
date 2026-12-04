@@ -659,34 +659,31 @@ function fitWideTables() {
     if (!screenW || screenW < 200) return;
 
     document.querySelectorAll('table').forEach(function(tbl) {
-        // Сбрасываем старые стили перед расчётом
+        // Пропускаем верхнюю таблицу текущих параметров (#Tabel)
+        if (tbl.id === 'Tabel' || (tbl.rows.length > 0 && tbl.rows[0].cells.length <= 3)) return;
+
+        // Сбрасываем старые трансформации перед замером
         tbl.style.zoom = '';
         tbl.style.transform = '';
         tbl.style.position = '';
         tbl.style.left = '';
+        tbl.style.top = '';
         tbl.style.margin = '';
         tbl.style.transformOrigin = '';
 
-        // Пропускаем верхнюю таблицу текущих параметров (она и так вписана)
-        if (tbl.rows.length > 0 && tbl.rows[0].cells.length <= 3) return;
+        // Находим блок настроек #SettingsView (или ближайший родительский div)
+        var box = tbl.closest('#SettingsView') || tbl.parentElement;
+        var cs = window.getComputedStyle(box);
+        var padL = parseFloat(cs.paddingLeft) || 0;
+        var padR = parseFloat(cs.paddingRight) || 0;
 
-        // Ищем родительский блок с фоном/рамкой (голубое поле)
-        var box = tbl.parentElement;
-        while (box && box !== document.body) {
-            var bg = window.getComputedStyle(box).backgroundColor;
-            var border = window.getComputedStyle(box).borderStyle;
-            if ((bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (border && border !== 'none')) {
-                break;
-            }
-            box = box.parentElement;
-        }
-        if (!box || box === document.body) box = tbl.parentElement;
+        // Внутренняя чистая ширина #SettingsView без учёта его собственного padding
+        var innerW = box.clientWidth - padL - padR;
 
-        // Задаём желаемый красивый отступ слева и справа внутри голубого поля (в пикселях)
-        var sideMargin = 10; 
-        var boxRect = box.getBoundingClientRect();
-        var availW = boxRect.width - (sideMargin * 2);
-        if (availW < 100) availW = screenW - 32;
+        // Желаемый дополнительный отступ от внутренних границ (по 8px слева и справа)
+        var sideMargin = 8;
+        var availW = innerW - (sideMargin * 2);
+        if (availW < 100) availW = screenW - 40;
 
         var rect = tbl.getBoundingClientRect();
         var w = Math.max(rect.width, tbl.scrollWidth);
@@ -695,13 +692,13 @@ function fitWideTables() {
         if (w > availW) {
             var ratio = availW / w;
             if (ratio > 0.2 && ratio < 1) {
-                // Создаём или находим специальную обёртку-фиксатор высоты
                 var wrapper = tbl.parentElement;
                 if (!wrapper.classList.contains('uklon-table-fit-wrap')) {
                     wrapper = document.createElement('div');
                     wrapper.className = 'uklon-table-fit-wrap';
                     wrapper.style.overflow = 'hidden';
                     wrapper.style.boxSizing = 'border-box';
+                    wrapper.style.padding = '0';
                     tbl.parentNode.insertBefore(wrapper, tbl);
                     wrapper.appendChild(tbl);
                 }
@@ -709,10 +706,10 @@ function fitWideTables() {
                 var scaledW = Math.floor(w * ratio);
                 var scaledH = Math.ceil(h * ratio);
 
-                // Центрируем обёртку внутри голубого поля с равными отступами по бокам
+                // Задаём точные размеры обёртке и центрируем её внутри #SettingsView
                 wrapper.style.width = scaledW + 'px';
                 wrapper.style.height = scaledH + 'px';
-                wrapper.style.margin = '4px auto';
+                wrapper.style.margin = '6px auto';
 
                 tbl.style.transformOrigin = 'top left';
                 tbl.style.transform = 'scale(' + ratio + ')';
@@ -723,6 +720,7 @@ function fitWideTables() {
         }
     });
 }
+
 
 
             fitWideTables();
