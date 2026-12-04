@@ -648,74 +648,32 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 super.onPageFinished(view, url)
                 val fixGraphJs = """
                     (function() {
-                        // 🔻 ВСТАВЛЯЕМ СЮДА (НАЧАЛО) 🔻
-                        if (!document.getElementById('uklon-mobile-fit-css')) {
-                            var style = document.createElement('style');
-                            style.id = 'uklon-mobile-fit-css';
-                            style.innerHTML = `
-                                html, body {
-                                    max-width: 100% !important;
-                                    overflow-x: hidden !important;
-                                    box-sizing: border-box !important;
-                                }
-                                table:not(#Tabel) {
-                                    width: calc(100% - 16px) !important;
-                                    max-width: calc(100% - 16px) !important;
-                                    margin-left: 8px !important;
-                                    margin-right: 8px !important;
-                                    table-layout: fixed !important;
-                                    border-collapse: collapse !important;
-                                    box-sizing: border-box !important;
-                                }
-                                table:not(#Tabel) th,
-                                table:not(#Tabel) td {
-                                    padding: 2px 1px !important;
-                                    font-size: 8px !important;
-                                    overflow: hidden !important;
-                                    box-sizing: border-box !important;
-                                }
-                                table:not(#Tabel) select,
-                                table:not(#Tabel) input[type="text"],
-                                table:not(#Tabel) input[type="number"] {
-                                    width: 100% !important;
-                                    min-width: 0 !important;
-                                    max-width: 100% !important;
-                                    font-size: 8px !important;
-                                    padding: 1px 0 !important;
-                                    margin: 0 !important;
-                                    box-sizing: border-box !important;
-                                }
-                                table:not(#Tabel) button,
-                                table:not(#Tabel) input[type="button"],
-                                table:not(#Tabel) input[type="submit"] {
-                                    min-width: 0 !important;
-                                    width: auto !important;
-                                    padding: 1px 3px !important;
-                                    margin: 0 1px !important;
-                                    font-size: 9px !important;
-                                    line-height: 1 !important;
-                                }
-                                table:not(#Tabel) input[type="checkbox"] {
-                                    width: 11px !important;
-                                    height: 11px !important;
-                                    margin: 0 !important;
-                                }
-                            `;
-                            document.head.appendChild(style);
+                        function fixUklonTable() {
+                            var cssText = 'html,body{max-width:100%!important;overflow-x:hidden!important;}' +
+                                'table:not(#Tabel){width:calc(100% - 20px)!important;max-width:calc(100% - 20px)!important;margin:6px 10px!important;table-layout:fixed!important;border-collapse:collapse!important;box-sizing:border-box!important;}' +
+                                'table:not(#Tabel) th,table:not(#Tabel) td{padding:2px 1px!important;font-size:8px!important;overflow:hidden!important;box-sizing:border-box!important;}' +
+                                'table:not(#Tabel) select,table:not(#Tabel) input[type=text],table:not(#Tabel) input[type=number]{width:100%!important;min-width:0!important;max-width:100%!important;font-size:8px!important;padding:1px 0!important;margin:0!important;box-sizing:border-box!important;}' +
+                                'table:not(#Tabel) button,table:not(#Tabel) input[type=button]{min-width:0!important;width:auto!important;padding:1px 2px!important;margin:0 1px!important;font-size:8px!important;line-height:1!important;}' +
+                                'table:not(#Tabel) input[type=checkbox]{width:10px!important;height:10px!important;margin:0!important;}';
+
+                            var st = document.getElementById('uklon-mobile-fit-css');
+                            if (!st) {
+                                st = document.createElement('style');
+                                st.id = 'uklon-mobile-fit-css';
+                                (document.head || document.documentElement).appendChild(st);
+                            }
+                            if (st.textContent !== cssText) {
+                                st.textContent = cssText;
+                            }
                         }
-                        // 🔺 КОНЕЦ ВСТАВКИ 🔺
+
+                        fixUklonTable();
+                        setTimeout(fixUklonTable, 400);
+                        setTimeout(fixUklonTable, 1200);
+                        setTimeout(fixUklonTable, 2500);
 
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
-
-
-
-            if (window._dygraphHooked) return;
-            window._dygraphHooked = true;
-
-            // ... дальше идёт ваш код с forceRepaint, Dygraph patch и т.д. без изменений ...
-
-
 
                         function forceRepaint(el) {
                             if (!el) return;
@@ -735,8 +693,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                                     opts.height = Math.max(div.clientHeight || 0, 380);
                                     var instance = new OrigDygraph(div, data, opts);
                                     window._lastDygraph = instance;
-                                    
-                                    // Принудительно заставляем Android WebView отрисовать canvas на экран
+
                                     forceRepaint(div);
                                     setTimeout(function() {
                                         instance.resize(680, 380);
@@ -757,6 +714,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 """.trimIndent()
                 view?.evaluateJavascript(fixGraphJs, null)
             }
+
 
 
             override fun onReceivedError(
