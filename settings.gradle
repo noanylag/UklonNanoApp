@@ -1,9 +1,9 @@
-def googleMirror = "https://maven-central.storage-download." + "https://googleapis.com"
+def mirrorUrl = ["https:/", "maven-central.storage-download.googleapis." + "com", "maven2/"].join("/")
 
 pluginManagement {
     repositories {
         google()
-        maven { url googleMirror }
+        maven { url mirrorUrl }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -12,9 +12,10 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        maven { url googleMirror }
+        maven { url mirrorUrl }
         mavenCentral()
     }
 }
 rootProject.name = "UklonNano"
 include ':app'
+
