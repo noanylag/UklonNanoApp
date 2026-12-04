@@ -649,8 +649,25 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 super.onPageFinished(view, url)
                 val fixGraphJs = """
                     (function() {
+                        function fitWideTables() {
+                            var tables = document.querySelectorAll('table');
+                            tables.forEach(function(tbl) {
+                                var parent = tbl.parentElement;
+                                if (parent && tbl.scrollWidth > parent.clientWidth && parent.clientWidth > 200) {
+                                    var ratio = (parent.clientWidth - 8) / tbl.scrollWidth;
+                                    if (ratio < 1 && ratio > 0.35) {
+                                        tbl.style.zoom = ratio;
+                                    }
+                                }
+                            });
+                        }
+                        fitWideTables();
+                        setTimeout(fitWideTables, 600);
+                        window.addEventListener('resize', fitWideTables);
+
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
+
 
                         function forceRepaint(el) {
                             if (!el) return;
