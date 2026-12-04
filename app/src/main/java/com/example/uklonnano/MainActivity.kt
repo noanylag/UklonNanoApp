@@ -258,7 +258,9 @@ class MainActivity : AppCompatActivity() {
             if (code == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
-                body.contains("Uklon", ignoreCase = true) || body.contains("Ubat", ignoreCase = true)
+                body.contains("Uklon", ignoreCase = true) || 
+                body.contains("Ubat", ignoreCase = true) || 
+                body.contains("Loger", ignoreCase = true)
             } else {
                 conn.disconnect()
                 false
@@ -379,20 +381,31 @@ loadCurrentDevice()
 Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[nextIndex].first}", Toast.LENGTH_SHORT).show()
 }
 }
-@SuppressLint("SetJavaScriptEnabled")
-private fun setupWebView() {
-webView.settings.apply {
-javaScriptEnabled = true
-domStorageEnabled = true
-databaseEnabled = true
-allowFileAccess = true
-allowContentAccess = true
-useWideViewPort = true
-loadWithOverviewMode = true
-builtInZoomControls = true
-displayZoomControls = false
-cacheMode = WebSettings.LOAD_NO_CACHE
-}
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+        // Включаем аппаратное ускорение для отрисовки графиков Dygraphs / Chart.js
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true) // Разрешаем перехват window.open() для графиков
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = true
+            allowContentAccess = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = true
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+
         webView.addJavascriptInterface(object {
             @JavascriptInterface
             fun saveBase64File(base64Data: String, fileName: String) {
@@ -468,6 +481,30 @@ override fun onProgressChanged(view: WebView?, newProgress: Int) {
 progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
 progressBar.progress = newProgress
 }
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message?
+            ): Boolean {
+                val newWebView = WebView(this@MainActivity)
+                newWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        request?.url?.toString()?.let { url ->
+                            this@MainActivity.webView.loadUrl(url)
+                        }
+                        return true
+                    }
+                }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                transport?.webView = newWebView
+                resultMsg?.sendToTarget()
+                return true
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
