@@ -653,30 +653,32 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                             var screenW = document.documentElement.clientWidth || window.innerWidth;
                             if (!screenW || screenW < 200) return;
 
-                            document.querySelectorAll('div, fieldset, form, center').forEach(function(el) {
-                                if (el.offsetWidth > screenW) {
-                                    el.style.maxWidth = (screenW - 8) + 'px';
-                                    el.style.boxSizing = 'border-box';
-                                }
-                            });
-
                             var targetW = screenW - 24;
                             document.querySelectorAll('table').forEach(function(tbl) {
                                 tbl.style.zoom = '';
                                 tbl.style.transform = '';
-                                var w = tbl.offsetWidth || tbl.scrollWidth;
-                                var h = tbl.offsetHeight;
+                                tbl.style.position = 'relative';
+                                tbl.style.left = '0px';
+
+                                var rect = tbl.getBoundingClientRect();
+                                var w = rect.width || tbl.scrollWidth;
+                                var h = rect.height || tbl.offsetHeight;
+
                                 if (w > targetW) {
                                     var ratio = targetW / w;
-                                    if (ratio > 0.3) {
+                                    if (ratio > 0.25) {
                                         tbl.style.transformOrigin = 'top left';
                                         tbl.style.transform = 'scale(' + ratio + ')';
-                                        tbl.style.marginLeft = '0px';
+
+                                        // Измеряем реальный отступ от левого края экрана после масштабирования
+                                        var scaledLeft = tbl.getBoundingClientRect().left;
+                                        var desiredLeft = 12; // 12px от левого края экрана
+                                        var shiftX = desiredLeft - scaledLeft;
+                                        tbl.style.left = shiftX + 'px';
+
                                         var p = tbl.parentElement;
                                         if (p) {
-                                            p.style.textAlign = 'left';
-                                            p.style.overflow = 'hidden';
-                                            p.style.height = Math.ceil(h * ratio + 12) + 'px';
+                                            p.style.height = Math.ceil(h * ratio + 16) + 'px';
                                         }
                                     }
                                 }
@@ -689,6 +691,7 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
 
                         if (window._dygraphHooked) return;
                         window._dygraphHooked = true;
+
 
 
                         function forceRepaint(el) {
