@@ -217,21 +217,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         val scanDialog = AlertDialog.Builder(this)
-            .setTitle("Поиск UklonNano...")
+            .setTitle("Поиск устройств...")
             .setMessage("Сканирование подсети ${prefix}1 — ${prefix}254...\nЭто займёт 2–3 секунды.")
             .setCancelable(false)
             .create()
         scanDialog.show()
 
         Thread {
-            val foundIps = ConcurrentLinkedQueue<String>()
+            // Храним пару: IP -> Название ("Loger" или "UklonNano")
+            val foundDevices = ConcurrentLinkedQueue<Pair<String, String>>()
             val executor = Executors.newFixedThreadPool(40)
 
             for (i in 1..254) {
                 val targetIp = "$prefix$i"
                 executor.execute {
-                    if (isUklonDevice(targetIp)) {
-                        foundIps.add(targetIp)
+                    val deviceType = detectDeviceType(targetIp)
+                    if (deviceType != null) {
+                        foundDevices.add(targetIp to deviceType)
                     }
                 }
             }
@@ -239,7 +241,7 @@ class MainActivity : AppCompatActivity() {
             executor.shutdown()
             executor.awaitTermination(5, TimeUnit.SECONDS)
 
-            val results = foundIps.toList().sorted()
+            val results = foundDevices.toList().sortedBy { it.first }
             runOnUiThread {
                 scanDialog.dismiss()
                 handleScanResults(results)
@@ -247,7 +249,8 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun isUklonDevice(ip: String): Boolean {
+    // Возвращает "Loger", "UklonNano" или null, если это другое устройство
+    private fun detectDeviceType(ip: String): String? {
         return try {
             val url = URL("http://$ip/")
             val conn = url.openConnection() as HttpURLConnection
@@ -258,78 +261,91 @@ class MainActivity : AppCompatActivity() {
             if (code == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
-                body.contains("Uklon", ignoreCase = true) || 
-                body.contains("Ubat", ignoreCase = true) || 
-                body.contains("Loger", ignoreCase = true)
+                when {
+                    body.contains("Loger", ignoreCase = true) ||
+                    body.contains("Unloger", ignoreCase = true) -> "Loger"
+                    body.contains("Uklon", ignoreCase = true) ||
+                    body.contains("Ubat", ignoreCase = true) -> "UklonNano"
+                    else -> null
+                }
             } else {
                 conn.disconnect()
-                false
+                null
             }
         } catch (e: Exception) {
-            false
+            null
         }
     }
 
-    private fun handleScanResults(foundIps: List<String>) {
-        if (foundIps.isEmpty()) {
+    private fun handleScanResults(foundList: List<Pair<String, String>>) {
+        if (foundList.isEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle("Ничего не найдено")
-                .setMessage("Устройства UklonNano в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что ЗУ включены и подключены к этому же роутеру.")
+                .setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
                 .setPositiveButton("ОК", null)
                 .show()
             return
         }
-val displayItems = Array(foundIps.size) { i ->
-val ip = foundIps[i]
-val alreadySaved = devices.any { it.second == ip }
-if (alreadySaved) "UklonNano ($ip) — уже в списке" else "UklonNano ($ip)"
-}
-val checkedItems = BooleanArray(foundIps.size) { i ->
-devices.none { it.second == foundIps[i] }
-}
-AlertDialog.Builder(this)
-.setTitle("Найдено устройств: ${foundIps.size}")
-.setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
-checkedItems[which] = isChecked
-}
-.setPositiveButton("Добавить выбранные") { _, _ ->
-val selectedIps = foundIps.filterIndexed { index, _ -> checkedItems[index] }
-addIpsToDevices(selectedIps)
-}
-.setNeutralButton("Добавить все") { _, _ ->
-addIpsToDevices(foundIps)
-}
-.setNegativeButton("Отмена", null)
-.show()
-}
-private fun addIpsToDevices(ipsToAdd: List<String>) {
-if (ipsToAdd.isEmpty()) {
-Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
-return
-}
-var addedCount = 0
-var targetIndex = -1
-for (ip in ipsToAdd) {
-val existingIdx = devices.indexOfFirst { it.second == ip }
-if (existingIdx == -1) {
-devices.add("UklonNano (${ip.substringAfterLast('.')})" to ip)
-addedCount++
-if (targetIndex == -1) targetIndex = devices.lastIndex
-} else if (targetIndex == -1) {
-targetIndex = existingIdx
-}
-}
-if (addedCount > 0) {
-saveDevicesList()
-Toast.makeText(this, "Добавлено новых ЗУ: $addedCount", Toast.LENGTH_SHORT).show()
-} else {
-Toast.makeText(this, "Выбранные устройства уже были в списке", Toast.LENGTH_SHORT).show()
-}
-if (targetIndex != -1) {
-refreshSpinner(targetIndex)
-loadCurrentDevice()
-}
-}
+
+        val displayItems = Array(foundList.size) { i ->
+            val (ip, typeName) = foundList[i]
+            val alreadySaved = devices.any { it.second == ip }
+            if (alreadySaved) "$typeName ($ip) — уже в списке" else "$typeName ($ip)"
+        }
+
+        val checkedItems = BooleanArray(foundList.size) { i ->
+            devices.none { it.second == foundList[i].first }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Найдено устройств: ${foundList.size}")
+            .setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
+                checkedItems[which] = isChecked
+            }
+            .setPositiveButton("Добавить выбранные") { _, _ ->
+                val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
+                addDevicesToList(selected)
+            }
+            .setNeutralButton("Добавить все") { _, _ ->
+                addDevicesToList(foundList)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun addDevicesToList(itemsToAdd: List<Pair<String, String>>) {
+        if (itemsToAdd.isEmpty()) {
+            Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        var addedCount = 0
+        var targetIndex = -1
+
+        for ((ip, typeName) in itemsToAdd) {
+            val existingIdx = devices.indexOfFirst { it.second == ip }
+            if (existingIdx == -1) {
+                devices.add("$typeName (${ip.substringAfterLast('.')})" to ip)
+                addedCount++
+                if (targetIndex == -1) targetIndex = devices.lastIndex
+            } else if (targetIndex == -1) {
+                targetIndex = existingIdx
+            }
+        }
+
+        if (addedCount > 0) {
+            saveDevicesList()
+            Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Выбранные устройства уже были в списке", Toast.LENGTH_SHORT).show()
+        }
+
+        if (targetIndex != -1) {
+            refreshSpinner(targetIndex)
+            loadCurrentDevice()
+        }
+    }
+
 private fun showAddDeviceDialog() {
 val layout = LinearLayout(this).apply {
 orientation = LinearLayout.VERTICAL
@@ -615,14 +631,27 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                 super.onPageFinished(view, url)
                 val fixGraphJs = """
                     (function() {
-                        // Задаём гарантированную высоту для контейнеров графиков Dygraphs на мобильном экране
-                        var style = document.createElement('style');
-                        style.innerHTML = '#graphdiv, #chart, [id*="graph"], [id*="chart"] { min-height: 380px !important; min-width: 600px !important; }';
-                        document.head.appendChild(style);
-                        
-                        setTimeout(function() {
-                            window.dispatchEvent(new Event('resize'));
-                        }, 500);
+                        if (window._dygraphHooked) return;
+                        window._dygraphHooked = true;
+
+                        // Перехватываем создание любого графика Dygraph и принудительно задаём ему размеры
+                        var checkTimer = setInterval(function() {
+                            if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
+                                var OrigDygraph = window.Dygraph;
+                                window.Dygraph = function(div, data, opts) {
+                                    opts = opts || {};
+                                    opts.width = Math.max(div.clientWidth || 0, 680);
+                                    opts.height = Math.max(div.clientHeight || 0, 380);
+                                    var instance = new OrigDygraph(div, data, opts);
+                                    window._lastDygraph = instance;
+                                    setTimeout(function() { instance.resize(680, 380); }, 300);
+                                    return instance;
+                                };
+                                window.Dygraph.prototype = OrigDygraph.prototype;
+                                window.Dygraph._patched = true;
+                                clearInterval(checkTimer);
+                            }
+                        }, 200);
                     })();
                 """.trimIndent()
                 view?.evaluateJavascript(fixGraphJs, null)
@@ -637,15 +666,16 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
                     val ip = getCurrentIp()
                     val errorHtml = """
                         <html><body style="background:#121212;color:#fff;font-family:sans-serif;text-align:center;padding-top:60px;">
-                        <h2 style="color:#FF5252;">Нет связи с UklonNano</h2>
+                        <h2 style="color:#FF5252;">Нет связи с устройством</h2>
                         <p>Не удалось подключиться к <b>http://$ip</b></p>
-                        <p style="color:#aaa;font-size:14px;">Нажмите <b>«+ / −»</b> сверху → <b>«Найти UklonNano в сети Wi-Fi»</b></p>
+                        <p style="color:#aaa;font-size:14px;">Нажмите <b>«+ / −»</b> сверху → <b>«Найти UklonNano / Loger в сети Wi-Fi»</b></p>
                         </body></html>
                     """.trimIndent()
                     webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
                 }
             }
         }
+
 
 }
 private fun setupBackNavigation() {
