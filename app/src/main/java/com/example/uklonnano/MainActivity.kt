@@ -383,7 +383,6 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
 }
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
-        // Включаем аппаратное ускорение для отрисовки графиков Dygraphs / Chart.js
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
         webView.settings.apply {
@@ -400,13 +399,13 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
             allowUniversalAccessFromFileURLs = true
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             useWideViewPort = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false // Не сжимаем страницу, чтобы 100vh не превращалось в 0px
             builtInZoomControls = true
             displayZoomControls = false
-            cacheMode = WebSettings.LOAD_DEFAULT
-            // Убираем метку "; wv", чтобы скрипты логгера считали приложение полноценным Chrome
+            cacheMode = WebSettings.LOAD_NO_CACHE
             userAgentString = userAgentString.replace("; wv", "")
         }
+
 
 
         webView.addJavascriptInterface(object {
@@ -611,24 +610,43 @@ Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[
             }
         }
 
-webView.webViewClient = object : WebViewClient() {
-override fun onReceivedError(
-view: WebView?,
-request: WebResourceRequest?,
-error: WebResourceError?
-) {
-if (request?.isForMainFrame == true) {
-val ip = getCurrentIp()
-val errorHtml = """
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val fixGraphJs = """
+                    (function() {
+                        // Задаём гарантированную высоту для контейнеров графиков Dygraphs на мобильном экране
+                        var style = document.createElement('style');
+                        style.innerHTML = '#graphdiv, #chart, [id*="graph"], [id*="chart"] { min-height: 380px !important; min-width: 600px !important; }';
+                        document.head.appendChild(style);
+                        
+                        setTimeout(function() {
+                            window.dispatchEvent(new Event('resize'));
+                        }, 500);
+                    })();
+                """.trimIndent()
+                view?.evaluateJavascript(fixGraphJs, null)
+            }
 
-Нет связи с UklonNano
-Не удалось подключиться к http://$ip
-Нажмите «+ / −» сверху → «Найти UklonNano в сети Wi-Fi», чтобы автоматически найти устройство
-""".trimIndent()
-webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
-}
-}
-}
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    val ip = getCurrentIp()
+                    val errorHtml = """
+                        <html><body style="background:#121212;color:#fff;font-family:sans-serif;text-align:center;padding-top:60px;">
+                        <h2 style="color:#FF5252;">Нет связи с UklonNano</h2>
+                        <p>Не удалось подключиться к <b>http://$ip</b></p>
+                        <p style="color:#aaa;font-size:14px;">Нажмите <b>«+ / −»</b> сверху → <b>«Найти UklonNano в сети Wi-Fi»</b></p>
+                        </body></html>
+                    """.trimIndent()
+                    webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+                }
+            }
+        }
+
 }
 private fun setupBackNavigation() {
 onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
