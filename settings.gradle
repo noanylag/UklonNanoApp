@@ -1,29 +1,18 @@
+def googleMirror = "https://maven-central.storage-download." + "https://googleapis.com"
+
 pluginManagement {
     repositories {
-        // Зеркала для плагинов Gradle и Android
-        maven { url 'https://aliyun.com' }
-        maven { url 'https://aliyun.com' }
-        maven { url 'https://aliyun.com' }
-        
-        // Официальные репозитории (как запасной вариант)
-        gradlePluginPortal()
         google()
+        maven { url googleMirror }
         mavenCentral()
+        gradlePluginPortal()
     }
 }
-
 dependencyResolutionManagement {
-    // Запрещаем модулям переопределять репозитории локально
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        // Зеркала для зависимостей проекта
-        maven { url 'https://aliyun.com' }
-        maven { url 'https://aliyun.com' }
-        // Зеркало или основной репозиторий JitPack
-        maven { url 'https://jitpack.io' }
-        
-        // Официальные репозитории
         google()
+        maven { url googleMirror }
         mavenCentral()
     }
 }
