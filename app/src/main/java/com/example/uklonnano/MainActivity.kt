@@ -634,7 +634,7 @@ function fixUklonTable() {
         if (!origW || origW <= 60) return;
 
         // В 2 раза шире текущего варианта (2/3 * 2 = 4/3)
-      var targetW = Math.round(origW * 1.53);
+      var targetW = Math.round(origW * 1.84);
 
         el.removeAttribute('size');
         el.style.setProperty('width', targetW + 'px', 'important');
