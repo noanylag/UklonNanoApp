@@ -222,6 +222,25 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
+    // --- ОРИЕНТИР СВЕРХУ: заканчивается getLocalSubnetPrefix() ---
+
+    private fun extractMdnsName(html: String): String? {
+        val localMatch = Regex("""([a-zA-Z0-9_-]+\.local)""", RegexOption.IGNORE_CASE).find(html)
+        if (localMatch != null) {
+            return localMatch.groupValues[1].lowercase()
+        }
+
+        val titleMatch = Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)
+        if (titleMatch != null) {
+            val rawTitle = titleMatch.groupValues[1].trim()
+                .replace(Regex("""\s+"""), " ")
+            if (rawTitle.isNotEmpty() && rawTitle.length <= 32) {
+                return rawTitle
+            }
+        }
+        return null
+    }
+
     private fun scanNetworkForDevices() {
         val prefix = getLocalSubnetPrefix()
         if (prefix == null) {
@@ -237,15 +256,15 @@ class MainActivity : AppCompatActivity() {
         scanDialog.show()
 
         Thread {
-            val foundDevices = ConcurrentLinkedQueue<Pair<String, String>>()
+            val foundDevices = ConcurrentLinkedQueue<Triple<String, String, String?>>()
             val executor = Executors.newFixedThreadPool(40)
 
             for (i in 1..254) {
                 val targetIp = "$prefix$i"
                 executor.execute {
-                    val deviceType = detectDeviceType(targetIp)
-                    if (deviceType != null) {
-                        foundDevices.add(targetIp to deviceType)
+                    val info = detectDeviceInfo(targetIp)
+                    if (info != null) {
+                        foundDevices.add(Triple(targetIp, info.first, info.second))
                     }
                 }
             }
@@ -261,7 +280,7 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun detectDeviceType(ip: String): String? {
+    private fun detectDeviceInfo(ip: String): Pair<String, String?>? {
         return try {
             val url = URL("http://$ip/")
             val conn = url.openConnection() as HttpURLConnection
@@ -272,81 +291,105 @@ class MainActivity : AppCompatActivity() {
             if (code == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
-                when {
+                val type = when {
                     body.contains("Loger", ignoreCase = true) ||
-body.contains("Unloger", ignoreCase = true) -> "Loger"
-body.contains("Uklon", ignoreCase = true) ||
-body.contains("Ubat", ignoreCase = true) -> "UklonNano"
-else -> null
-}
-} else {
-conn.disconnect()
-null
-}
-} catch (e: Exception) {
-null
-}
-}
-private fun handleScanResults(foundList: List<Pair<String, String>>) {
-if (foundList.isEmpty()) {
-AlertDialog.Builder(this)
-.setTitle("Ничего не найдено")
-.setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
-.setPositiveButton("ОК", null)
-.show()
-return
-}
-val displayItems = Array(foundList.size) { i ->
-val (ip, typeName) = foundList[i]
-val alreadySaved = devices.any { it.second == ip }
-if (alreadySaved) "$typeName ($ip) — уже в списке" else "$typeName ($ip)"
-}
-val checkedItems = BooleanArray(foundList.size) { i ->
-devices.none { it.second == foundList[i].first }
-}
-AlertDialog.Builder(this)
-.setTitle("Найдено устройств: ${foundList.size}")
-.setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
-checkedItems[which] = isChecked
-}
-.setPositiveButton("Добавить выбранные") { _, _ ->
-val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
-addDevicesToList(selected)
-}
-.setNeutralButton("Добавить все") { _, _ ->
-addDevicesToList(foundList)
-}
-.setNegativeButton("Отмена", null)
-.show()
-}
-private fun addDevicesToList(itemsToAdd: List<Pair<String, String>>) {
-if (itemsToAdd.isEmpty()) {
-Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
-return
-}
-var addedCount = 0
-var targetIndex = -1
-for ((ip, typeName) in itemsToAdd) {
-val existingIdx = devices.indexOfFirst { it.second == ip }
-if (existingIdx == -1) {
-devices.add("$typeName (${ip.substringAfterLast('.')})" to ip)
-addedCount++
-if (targetIndex == -1) targetIndex = devices.lastIndex
-} else if (targetIndex == -1) {
-targetIndex = existingIdx
-}
-}
-if (addedCount > 0) {
-saveDevicesList()
-Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
-} else {
-Toast.makeText(this, "Выбранные устройства уже были в списке", Toast.LENGTH_SHORT).show()
-}
-if (targetIndex != -1) {
-refreshSpinner(targetIndex)
-loadCurrentDevice()
-}
-}
+                    body.contains("Unloger", ignoreCase = true) -> "Loger"
+                    body.contains("Uklon", ignoreCase = true) ||
+                    body.contains("Ubat", ignoreCase = true) -> "UklonNano"
+                    else -> null
+                }
+                if (type != null) {
+                    val mdns = extractMdnsName(body)
+                    type to mdns
+                } else {
+                    null
+                }
+            } else {
+                conn.disconnect()
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun handleScanResults(foundList: List<Triple<String, String, String?>>) {
+        if (foundList.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Ничего не найдено")
+                .setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
+                .setPositiveButton("ОК", null)
+                .show()
+            return
+        }
+
+        val displayItems = Array(foundList.size) { i ->
+            val (ip, typeName, mdnsName) = foundList[i]
+            val titlePart = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else typeName
+            val alreadySaved = devices.any { it.second == ip }
+            if (alreadySaved) "$titlePart ($ip) — в списке" else "$titlePart ($ip)"
+        }
+
+        val checkedItems = BooleanArray(foundList.size) { i ->
+            devices.none { it.second == foundList[i].first }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Найдено устройств: ${foundList.size}")
+            .setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
+                checkedItems[which] = isChecked
+            }
+            .setPositiveButton("Добавить выбранные") { _, _ ->
+                val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
+                addDevicesToList(selected)
+            }
+            .setNeutralButton("Добавить все") { _, _ ->
+                addDevicesToList(foundList)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun addDevicesToList(itemsToAdd: List<Triple<String, String, String?>>) {
+        if (itemsToAdd.isEmpty()) {
+            Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        var addedCount = 0
+        var targetIndex = -1
+
+        for ((ip, typeName, mdnsName) in itemsToAdd) {
+            val label = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else "$typeName (${ip.substringAfterLast('.')})"
+            val existingIdx = devices.indexOfFirst { it.second == ip }
+            if (existingIdx == -1) {
+                devices.add(label to ip)
+                addedCount++
+                if (targetIndex == -1) targetIndex = devices.lastIndex
+            } else {
+                if (!mdnsName.isNullOrBlank() && devices[existingIdx].first != label) {
+                    devices[existingIdx] = label to ip
+                    saveDevicesList()
+                }
+                if (targetIndex == -1) targetIndex = existingIdx
+            }
+        }
+
+        if (addedCount > 0) {
+            saveDevicesList()
+            Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Список устройств обновлён", Toast.LENGTH_SHORT).show()
+        }
+
+        if (targetIndex != -1) {
+            refreshSpinner(targetIndex)
+            loadCurrentDevice()
+        }
+    }
+
+    // --- ОРИЕНТИР СНИЗУ: дальше идёт private fun showAddDeviceDialog() ---
+
 private fun showAddDeviceDialog() {
 val layout = LinearLayout(this).apply {
 orientation = LinearLayout.VERTICAL
@@ -634,7 +677,7 @@ function fixUklonTable() {
         if (!origW || origW <= 60) return;
 
         // В 2 раза шире текущего варианта (2/3 * 2 = 4/3)
-      var targetW = Math.round(origW * 1.62);
+      var targetW = Math.round(origW * 1.84);
 
         el.removeAttribute('size');
         el.style.setProperty('width', targetW + 'px', 'important');
@@ -742,6 +785,52 @@ clearInterval(checkTimer);
 })();
 """.trimIndent()
 view?.evaluateJavascript(fixGraphJs, null)
+                // --- ЭТА СТРОКА УЖЕ ЕСТЬ В ВАШЕМ КОДЕ ---
+                view?.evaluateJavascript(fixGraphJs, null)
+
+                // 🔻 ВСТАВЛЯЕМ СЮДА (НАЧАЛО) 🔻
+                val extractMdnsJs = """
+                    (function() {
+                        var title = (document.title || '').trim();
+                        var bodyMatch = (document.body ? document.body.innerText : '').match(/[a-zA-Z0-9_-]+\.local/i);
+                        return JSON.stringify({
+                            title: title,
+                            localName: bodyMatch ? bodyMatch[0].toLowerCase() : ''
+                        });
+                    })();
+                """.trimIndent()
+
+                view?.evaluateJavascript(extractMdnsJs) { rawJson ->
+                    try {
+                        val cleanJson = rawJson?.trim('"')?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: return@evaluateJavascript
+                        val obj = JSONObject(cleanJson)
+                        val localName = obj.optString("localName", "").trim()
+                        val pageTitle = obj.optString("title", "").trim()
+                        val detectedName = when {
+                            localName.isNotEmpty() -> localName
+                            pageTitle.isNotEmpty() && !pageTitle.contains("Нет связи", ignoreCase = true) -> pageTitle
+                            else -> ""
+                        }
+
+                        if (detectedName.isNotEmpty()) {
+                            val currentIdx = spinnerDevices.selectedItemPosition
+                            if (currentIdx in devices.indices) {
+                                val (oldName, ip) = devices[currentIdx]
+                                if (!oldName.contains(detectedName, ignoreCase = true)) {
+                                    val baseName = oldName.substringBefore(" •").trim()
+                                    devices[currentIdx] = "$baseName • $detectedName" to ip
+                                    saveDevicesList()
+                                    refreshSpinner(currentIdx)
+                                }
+                            }
+                        }
+                    } catch (_: Exception) { }
+                }
+                // 🔺 КОНЕЦ ВСТАВКИ 🔺
+            } // <--- Закрывающая скобка onPageFinished (она уже есть в вашем файле)
+
+            override fun onReceivedError(
+
 }
 override fun onReceivedError(
 view: WebView?,
