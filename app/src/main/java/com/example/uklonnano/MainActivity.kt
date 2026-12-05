@@ -744,7 +744,7 @@ function fixDarkSkinLabels() {
             parent = span;
         }
         if (isDark) {
-            parent.style.setProperty('color', '#FFFFFF', 'important');
+            parent.style.setProperty('color', '#FFD600', 'important');
         } else {
             parent.style.removeProperty('color');
         }
