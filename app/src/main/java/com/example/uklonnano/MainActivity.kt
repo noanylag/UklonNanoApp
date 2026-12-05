@@ -224,21 +224,55 @@ class MainActivity : AppCompatActivity() {
 
     // --- ОРИЕНТИР СВЕРХУ: заканчивается getLocalSubnetPrefix() ---
 
+    // --- ОРИЕНТИР СВЕРХУ: заканчивается getLocalSubnetPrefix() ---
+
     private fun extractMdnsName(html: String): String? {
+        // 1. Ищем поле ввода рядом с "Имя устройства:" (со страницы /Settings/wifi.htm)
+        val inputMatch = Regex(
+            """Имя устройства:.*?<input[^>]*\bvalue\s*=\s*["']([^"']+)["']""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(html)
+        if (inputMatch != null) {
+            val devName = inputMatch.groupValues[1].trim()
+            if (devName.isNotEmpty() && devName.length <= 32) {
+                return devName
+            }
+        }
+
+        // 2. Ищем упоминание вида name.local
         val localMatch = Regex("""([a-zA-Z0-9_-]+\.local)""", RegexOption.IGNORE_CASE).find(html)
         if (localMatch != null) {
             return localMatch.groupValues[1].lowercase()
         }
 
+        // 3. Запасной вариант — тег <title>
         val titleMatch = Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)
         if (titleMatch != null) {
-            val rawTitle = titleMatch.groupValues[1].trim()
-                .replace(Regex("""\s+"""), " ")
+            val rawTitle = titleMatch.groupValues[1].trim().replace(Regex("""\s+"""), " ")
             if (rawTitle.isNotEmpty() && rawTitle.length <= 32) {
                 return rawTitle
             }
         }
         return null
+    }
+
+    private fun fetchUrlText(urlStr: String): String? {
+        return try {
+            val conn = URL(urlStr).openConnection() as HttpURLConnection
+            conn.connectTimeout = 450
+            conn.readTimeout = 450
+            conn.requestMethod = "GET"
+            if (conn.responseCode == 200) {
+                val text = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                text
+            } else {
+                conn.disconnect()
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun scanNetworkForDevices() {
@@ -281,37 +315,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun detectDeviceInfo(ip: String): Pair<String, String?>? {
-        return try {
-            val url = URL("http://$ip/")
-            val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 450
-            conn.readTimeout = 450
-            conn.requestMethod = "GET"
-            val code = conn.responseCode
-            if (code == 200) {
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
-                val type = when {
-                    body.contains("Loger", ignoreCase = true) ||
-                    body.contains("Unloger", ignoreCase = true) -> "Loger"
-                    body.contains("Uklon", ignoreCase = true) ||
-                    body.contains("Ubat", ignoreCase = true) -> "UklonNano"
-                    else -> null
-                }
-                if (type != null) {
-                    val mdns = extractMdnsName(body)
-                    type to mdns
-                } else {
-                    null
-                }
-            } else {
-                conn.disconnect()
-                null
-            }
-        } catch (e: Exception) {
-            null
-        }
+        val body = fetchUrlText("http://$ip/") ?: return null
+        val type = when {
+            body.contains("Loger", ignoreCase = true) ||
+            body.contains("Unloger", ignoreCase = true) -> "Loger"
+            body.contains("Uklon", ignoreCase = true) ||
+            body.contains("Ubat", ignoreCase = true) -> "UklonNano"
+            else -> null
+        } ?: return null
+
+        // Сразу запрашиваем /Settings/wifi.htm, чтобы получить точное "Имя устройства" (например, UklonLite)
+        val wifiHtml = fetchUrlText("http://$ip/Settings/wifi.htm")
+        val mdns = (if (wifiHtml != null) extractMdnsName(wifiHtml) else null)
+            ?: extractMdnsName(body)
+
+        return type to mdns
     }
+
+    // --- ОРИЕНТИР СНИЗУ: дальше идёт private fun handleScanResults(...) ---
+
 
     private fun handleScanResults(foundList: List<Triple<String, String, String?>>) {
         if (foundList.isEmpty()) {
@@ -784,38 +806,55 @@ clearInterval(checkTimer);
 }, 200);
 })();
 """.trimIndent()
+                // --- ЭТА СТРОКА УЖЕ ЕСТЬ В ВАШЕМ КОДЕ ---
                 view?.evaluateJavascript(fixGraphJs, null)
 
+                // 🔻 ВСТАВЛЯЕМ СЮДА (НАЧАЛО) 🔻
                 val extractMdnsJs = """
                     (function() {
-                        var title = (document.title || '').trim();
-                        var bodyText = document.body ? document.body.innerText : '';
-                        var bodyMatch = bodyText.match(/[a-zA-Z0-9_-]+\.local/i);
-                        var localName = bodyMatch ? bodyMatch[0].toLowerCase() : '';
-                        return localName + '|||' + title;
+                        function findDevNameInDoc(doc) {
+                            var inputs = doc.querySelectorAll('input[type="text"], input:not([type])');
+                            for (var i = 0; i < inputs.length; i++) {
+                                var row = inputs[i].closest('tr, div, p, label') || inputs[i].parentElement;
+                                if (row && /Имя устройства/i.test(row.textContent || '')) {
+                                    var v = (inputs[i].value || '').trim();
+                                    if (v) return v;
+                                }
+                            }
+                            return '';
+                        }
+
+                        var direct = findDevNameInDoc(document);
+                        if (direct) {
+                            window._uklonDetectedName = direct;
+                            return;
+                        }
+
+                        fetch('/Settings/wifi.htm')
+                            .then(function(r) { return r.ok ? r.text() : ''; })
+                            .then(function(html) {
+                                if (!html) return;
+                                var doc = new DOMParser().parseFromString(html, 'text/html');
+                                var name = findDevNameInDoc(doc);
+                                if (name) window._uklonDetectedName = name;
+                            })
+                            .catch(function() {});
                     })();
                 """.trimIndent()
 
-                view?.evaluateJavascript(extractMdnsJs) { rawResult ->
-                    try {
-                        val cleaned = rawResult?.trim('"') ?: return@evaluateJavascript
-                        val parts = cleaned.split("|||")
-                        val localName = parts.getOrNull(0)?.trim().orEmpty()
-                        val pageTitle = parts.getOrNull(1)?.trim().orEmpty()
+                view?.evaluateJavascript(extractMdnsJs, null)
 
-                        val detectedName = when {
-                            localName.isNotEmpty() -> localName
-                            pageTitle.isNotEmpty() && !pageTitle.contains("Нет связи", ignoreCase = true) -> pageTitle
-                            else -> ""
-                        }
-
-                        if (detectedName.isNotEmpty()) {
+                view?.postDelayed({
+                    view.evaluateJavascript("(window._uklonDetectedName || '')") { rawName ->
+                        val detectedName = rawName?.trim('"')?.trim().orEmpty()
+                        if (detectedName.isNotEmpty() && detectedName != "null") {
                             val currentIdx = spinnerDevices.selectedItemPosition
                             if (currentIdx in devices.indices) {
                                 val (oldName, ip) = devices[currentIdx]
-                                if (!oldName.contains(detectedName, ignoreCase = true)) {
-                                    val baseName = oldName.substringBefore(" •").trim()
-                                    devices[currentIdx] = "$baseName • $detectedName" to ip
+                                val baseName = oldName.substringBefore(" •").trim()
+                                val newLabel = "$baseName • $detectedName"
+                                if (oldName != newLabel) {
+                                    devices[currentIdx] = newLabel to ip
                                     saveDevicesList()
                                     spinnerAdapter.clear()
                                     spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
@@ -823,10 +862,13 @@ clearInterval(checkTimer);
                                 }
                             }
                         }
-                    } catch (_: Exception) {
                     }
-                }
-            }
+                }, 800)
+                // 🔺 КОНЕЦ ВСТАВКИ 🔺
+            } // <--- Закрывающая скобка onPageFinished (она уже есть в вашем файле)
+
+            override fun onReceivedError(
+
 
             override fun onReceivedError(
                 view: WebView?,
