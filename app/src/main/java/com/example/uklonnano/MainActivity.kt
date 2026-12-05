@@ -222,38 +222,15 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
-    // --- ОРИЕНТИР СВЕРХУ: заканчивается getLocalSubnetPrefix() ---
-
-    // --- ОРИЕНТИР СВЕРХУ: заканчивается getLocalSubnetPrefix() ---
-
-    private fun extractMdnsName(html: String): String? {
-        // 1. Ищем поле ввода рядом с "Имя устройства:" (со страницы /Settings/wifi.htm)
-        val inputMatch = Regex(
-            """Имя устройства:.*?<input[^>]*\bvalue\s*=\s*["']([^"']+)["']""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-        ).find(html)
-        if (inputMatch != null) {
-            val devName = inputMatch.groupValues[1].trim()
-            if (devName.isNotEmpty() && devName.length <= 32) {
-                return devName
-            }
+    private fun extractNameFromWifiSettings(jsonText: String): String? {
+        return try {
+            val obj = JSONObject(jsonText)
+            val p = obj.optString("P", "")
+            val firstParam = p.substringBefore("|").trim()
+            if (firstParam.isNotEmpty() && firstParam.length <= 32) firstParam else null
+        } catch (_: Exception) {
+            null
         }
-
-        // 2. Ищем упоминание вида name.local
-        val localMatch = Regex("""([a-zA-Z0-9_-]+\.local)""", RegexOption.IGNORE_CASE).find(html)
-        if (localMatch != null) {
-            return localMatch.groupValues[1].lowercase()
-        }
-
-        // 3. Запасной вариант — тег <title>
-        val titleMatch = Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)
-        if (titleMatch != null) {
-            val rawTitle = titleMatch.groupValues[1].trim().replace(Regex("""\s+"""), " ")
-            if (rawTitle.isNotEmpty() && rawTitle.length <= 32) {
-                return rawTitle
-            }
-        }
-        return null
     }
 
     private fun fetchUrlText(urlStr: String): String? {
@@ -298,120 +275,98 @@ class MainActivity : AppCompatActivity() {
                 executor.execute {
                     val info = detectDeviceInfo(targetIp)
                     if (info != null) {
-                        foundDevices.add(Triple(targetIp, info.first, info.second))
-                    }
-                }
-            }
-
-            executor.shutdown()
-            executor.awaitTermination(5, TimeUnit.SECONDS)
-
-            val results = foundDevices.toList().sortedBy { it.first }
-            runOnUiThread {
-                scanDialog.dismiss()
-                handleScanResults(results)
-            }
-        }.start()
-    }
-
-    private fun detectDeviceInfo(ip: String): Pair<String, String?>? {
-        val body = fetchUrlText("http://$ip/") ?: return null
-        val type = when {
-            body.contains("Loger", ignoreCase = true) ||
-            body.contains("Unloger", ignoreCase = true) -> "Loger"
-            body.contains("Uklon", ignoreCase = true) ||
-            body.contains("Ubat", ignoreCase = true) -> "UklonNano"
-            else -> null
-        } ?: return null
-
-        // Сразу запрашиваем /Settings/wifi.htm, чтобы получить точное "Имя устройства" (например, UklonLite)
-        val wifiHtml = fetchUrlText("http://$ip/Settings/wifi.htm")
-        val mdns = (if (wifiHtml != null) extractMdnsName(wifiHtml) else null)
-            ?: extractMdnsName(body)
-
-        return type to mdns
-    }
-
-    // --- ОРИЕНТИР СНИЗУ: дальше идёт private fun handleScanResults(...) ---
-
-
-    private fun handleScanResults(foundList: List<Triple<String, String, String?>>) {
-        if (foundList.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("Ничего не найдено")
-                .setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
-                .setPositiveButton("ОК", null)
-                .show()
-            return
-        }
-
-        val displayItems = Array(foundList.size) { i ->
-            val (ip, typeName, mdnsName) = foundList[i]
-            val titlePart = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else typeName
-            val alreadySaved = devices.any { it.second == ip }
-            if (alreadySaved) "$titlePart ($ip) — в списке" else "$titlePart ($ip)"
-        }
-
-        val checkedItems = BooleanArray(foundList.size) { i ->
-            devices.none { it.second == foundList[i].first }
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Найдено устройств: ${foundList.size}")
-            .setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
-                checkedItems[which] = isChecked
-            }
-            .setPositiveButton("Добавить выбранные") { _, _ ->
-                val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
-                addDevicesToList(selected)
-            }
-            .setNeutralButton("Добавить все") { _, _ ->
-                addDevicesToList(foundList)
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun addDevicesToList(itemsToAdd: List<Triple<String, String, String?>>) {
-        if (itemsToAdd.isEmpty()) {
-            Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        var addedCount = 0
-        var targetIndex = -1
-
-        for ((ip, typeName, mdnsName) in itemsToAdd) {
-            val label = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else "$typeName (${ip.substringAfterLast('.')})"
-            val existingIdx = devices.indexOfFirst { it.second == ip }
-            if (existingIdx == -1) {
-                devices.add(label to ip)
-                addedCount++
-                if (targetIndex == -1) targetIndex = devices.lastIndex
-            } else {
-                if (!mdnsName.isNullOrBlank() && devices[existingIdx].first != label) {
-                    devices[existingIdx] = label to ip
-                    saveDevicesList()
-                }
-                if (targetIndex == -1) targetIndex = existingIdx
-            }
-        }
-
-        if (addedCount > 0) {
-            saveDevicesList()
-            Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(this, "Список устройств обновлён", Toast.LENGTH_SHORT).show()
-        }
-
-        if (targetIndex != -1) {
-            refreshSpinner(targetIndex)
-            loadCurrentDevice()
-        }
-    }
-
-    // --- ОРИЕНТИР СНИЗУ: дальше идёт private fun showAddDeviceDialog() ---
-
+foundDevices.add(Triple(targetIp, info.first, info.second))
+}
+}
+}
+executor.shutdown()
+executor.awaitTermination(5, TimeUnit.SECONDS)
+val results = foundDevices.toList().sortedBy { it.first }
+runOnUiThread {
+scanDialog.dismiss()
+handleScanResults(results)
+}
+}.start()
+}
+private fun detectDeviceInfo(ip: String): Pair<String, String?>? {
+val body = fetchUrlText("http://$ip/") ?: return null
+val type = when {
+body.contains("Loger", ignoreCase = true) ||
+body.contains("Unloger", ignoreCase = true) -> "Loger"
+body.contains("Uklon", ignoreCase = true) ||
+body.contains("Ubat", ignoreCase = true) -> "UklonNano"
+else -> null
+} ?: return null
+val wifiJson = fetchUrlText("http://$ip/settings?GetSettings=WiFi")
+val mdns = if (wifiJson != null) extractNameFromWifiSettings(wifiJson) else null
+return type to mdns
+}
+private fun handleScanResults(foundList: List<Triple<String, String, String?>>) {
+if (foundList.isEmpty()) {
+AlertDialog.Builder(this)
+.setTitle("Ничего не найдено")
+.setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
+.setPositiveButton("ОК", null)
+.show()
+return
+}
+val displayItems = Array(foundList.size) { i ->
+val (ip, typeName, mdnsName) = foundList[i]
+val titlePart = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else typeName
+val alreadySaved = devices.any { it.second == ip }
+if (alreadySaved) "$titlePart ($ip) — в списке" else "$titlePart ($ip)"
+}
+val checkedItems = BooleanArray(foundList.size) { i ->
+devices.none { it.second == foundList[i].first }
+}
+AlertDialog.Builder(this)
+.setTitle("Найдено устройств: ${foundList.size}")
+.setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
+checkedItems[which] = isChecked
+}
+.setPositiveButton("Добавить выбранные") { _, _ ->
+val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
+addDevicesToList(selected)
+}
+.setNeutralButton("Добавить все") { _, _ ->
+addDevicesToList(foundList)
+}
+.setNegativeButton("Отмена", null)
+.show()
+}
+private fun addDevicesToList(itemsToAdd: List<Triple<String, String, String?>>) {
+if (itemsToAdd.isEmpty()) {
+Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
+return
+}
+var addedCount = 0
+var targetIndex = -1
+for ((ip, typeName, mdnsName) in itemsToAdd) {
+val label = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else "$typeName (${ip.substringAfterLast('.')})"
+val existingIdx = devices.indexOfFirst { it.second == ip }
+if (existingIdx == -1) {
+devices.add(label to ip)
+addedCount++
+if (targetIndex == -1) targetIndex = devices.lastIndex
+} else {
+if (!mdnsName.isNullOrBlank() && devices[existingIdx].first != label) {
+devices[existingIdx] = label to ip
+saveDevicesList()
+}
+if (targetIndex == -1) targetIndex = existingIdx
+}
+}
+if (addedCount > 0) {
+saveDevicesList()
+Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
+} else {
+Toast.makeText(this, "Список устройств обновлён", Toast.LENGTH_SHORT).show()
+}
+if (targetIndex != -1) {
+refreshSpinner(targetIndex)
+loadCurrentDevice()
+}
+}
 private fun showAddDeviceDialog() {
 val layout = LinearLayout(this).apply {
 orientation = LinearLayout.VERTICAL
@@ -621,11 +576,10 @@ Toast.LENGTH_LONG
 return super.onConsoleMessage(cm)
 }
 override fun onShowFileChooser(
-    w: WebView?,
-    cb: ValueCallback<Array<Uri>>?,
-    params: FileChooserParams?
+w: WebView?,
+cb: ValueCallback<Array>?,
+params: FileChooserParams?
 ): Boolean {
-
 return this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
 }
 }
@@ -644,11 +598,10 @@ resultMsg?.sendToTarget()
 return true
 }
 override fun onShowFileChooser(
-    webView: WebView?,
-    filePathCallback: ValueCallback<Array<Uri>>?,
-    fileChooserParams: FileChooserParams?
+webView: WebView?,
+filePathCallback: ValueCallback<Array>?,
+fileChooserParams: FileChooserParams?
 ): Boolean {
-
 try {
 this@MainActivity.filePathCallback?.onReceiveValue(null)
 } catch (_: Exception) {}
@@ -681,90 +634,73 @@ val fixGraphJs = """
 document.documentElement.style.overflowX = 'hidden';
 document.body.style.overflowX = 'hidden';
 function fixUklonTable() {
-    // 1. Ищем поля "Триггер" и делаем их в 2 раза шире, чем было при 2/3 (4/3 от исходного)
-    var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
-    fields.forEach(function(el) {
-        var val = (el.value || el.textContent || '').trim();
-        var isTrigger = /Пропуск|Ожидание|Достигли|Закончили|Триггер/i.test(val);
-        if (!isTrigger && el.closest('#SettingsView') && el.offsetWidth > 140) {
-            isTrigger = true;
-        }
-        if (!isTrigger) return;
-
-        var origW = parseFloat(el.getAttribute('data-orig-w'));
-        if (!origW) {
-            origW = el.getBoundingClientRect().width;
-            if (origW > 60) el.setAttribute('data-orig-w', origW);
-        }
-        if (!origW || origW <= 60) return;
-
-        // В 2 раза шире текущего варианта (2/3 * 2 = 4/3)
-      var targetW = Math.round(origW * 1.84);
-
-        el.removeAttribute('size');
-        el.style.setProperty('width', targetW + 'px', 'important');
-        el.style.setProperty('min-width', targetW + 'px', 'important');
-        el.style.setProperty('max-width', targetW + 'px', 'important');
-        el.style.setProperty('box-sizing', 'border-box', 'important');
-        el.style.setProperty('overflow', 'hidden', 'important');
-        el.style.setProperty('text-overflow', 'ellipsis', 'important');
-
-        var parentCell = el.closest('td, th');
-        if (parentCell) {
-            parentCell.style.setProperty('width', (targetW + 4) + 'px', 'important');
-            parentCell.style.setProperty('min-width', (targetW + 4) + 'px', 'important');
-            parentCell.style.setProperty('max-width', (targetW + 4) + 'px', 'important');
-            parentCell.style.setProperty('overflow', 'hidden', 'important');
-        }
-    });
-
-    // 2. Компактные отступы у кнопок - и + и центрирование таблицы
-    var styleId = 'uklon-compact-fix';
-    if (!document.getElementById(styleId)) {
-        var st = document.createElement('style');
-        st.id = styleId;
-        st.textContent =
-            '#SettingsView button, #SettingsView input[type="button"], table button, table input[type="button"] { margin-left: 1px !important; margin-right: 1px !important; }' +
-            '#SettingsView table, table:not(#Tabel) { margin-left: auto !important; margin-right: auto !important; }';
-        (document.head || document.documentElement).appendChild(st);
-    }
-
-    // 3. Центрируем таблицу и подгоняем общий масштаб под голубой блок с отступами по 10px
-    var tbl = document.querySelector('#SettingsView table') || document.querySelector('table:not(#Tabel)');
-    if (!tbl) return;
-
-    var box = tbl.closest('#SettingsView') || tbl.parentElement;
-    while (box && box !== document.body && box.id !== 'SettingsView') {
-        var csBox = window.getComputedStyle(box);
-        if (csBox.borderStyle !== 'none' || (csBox.backgroundColor && csBox.backgroundColor !== 'rgba(0, 0, 0, 0)' && csBox.backgroundColor !== 'transparent')) {
-            break;
-        }
-        box = box.parentElement;
-    }
-    if (!box || box === document.body) box = document.body;
-
-    tbl.style.zoom = '1';
-    tbl.style.setProperty('margin-left', 'auto', 'important');
-    tbl.style.setProperty('margin-right', 'auto', 'important');
-    tbl.style.display = 'table';
-
-    var boxW = box.clientWidth;
-    var cs = window.getComputedStyle(box);
-    var padL = parseFloat(cs.paddingLeft) || 0;
-    var padR = parseFloat(cs.paddingRight) || 0;
-    var sideGap = 10;
-    var availW = boxW - padL - padR - (sideGap * 2);
-    var tableW = tbl.scrollWidth || tbl.offsetWidth;
-
-    if (availW > 100 && tableW > availW) {
-        tbl.style.zoom = (availW / tableW).toFixed(4);
-    }
+var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
+fields.forEach(function(el) {
+var val = (el.value || el.textContent || '').trim();
+var isTrigger = /Пропуск|Ожидание|Достигли|Закончили|Триггер/i.test(val);
+if (!isTrigger && el.closest('#SettingsView') && el.offsetWidth > 140) {
+isTrigger = true;
 }
-
-
+if (!isTrigger) return;
+var origW = parseFloat(el.getAttribute('data-orig-w'));
+if (!origW) {
+origW = el.getBoundingClientRect().width;
+if (origW > 60) el.setAttribute('data-orig-w', origW);
+}
+if (!origW || origW <= 60) return;
+var targetW = Math.round(origW * 1.84);
+el.removeAttribute('size');
+el.style.setProperty('width', targetW + 'px', 'important');
+el.style.setProperty('min-width', targetW + 'px', 'important');
+el.style.setProperty('max-width', targetW + 'px', 'important');
+el.style.setProperty('box-sizing', 'border-box', 'important');
+el.style.setProperty('overflow', 'hidden', 'important');
+el.style.setProperty('text-overflow', 'ellipsis', 'important');
+var parentCell = el.closest('td, th');
+if (parentCell) {
+parentCell.style.setProperty('width', (targetW + 4) + 'px', 'important');
+parentCell.style.setProperty('min-width', (targetW + 4) + 'px', 'important');
+parentCell.style.setProperty('max-width', (targetW + 4) + 'px', 'important');
+parentCell.style.setProperty('overflow', 'hidden', 'important');
+}
+});
+var styleId = 'uklon-compact-fix';
+if (!document.getElementById(styleId)) {
+var st = document.createElement('style');
+st.id = styleId;
+st.textContent =
+'#SettingsView button, #SettingsView input[type="button"], table button, table input[type="button"] { margin-left: 1px !important; margin-right: 1px !important; }' +
+'#SettingsView table, table:not(#Tabel) { margin-left: auto !important; margin-right: auto !important; }';
+(document.head || document.documentElement).appendChild(st);
+}
+var tbl = document.querySelector('#SettingsView table') || document.querySelector('table:not(#Tabel)');
+if (!tbl) return;
+var box = tbl.closest('#SettingsView') || tbl.parentElement;
+while (box && box !== document.body && box.id !== 'SettingsView') {
+var csBox = window.getComputedStyle(box);
+if (csBox.borderStyle !== 'none' || (csBox.backgroundColor && csBox.backgroundColor !== 'rgba(0, 0, 0, 0)' && csBox.backgroundColor !== 'transparent')) {
+break;
+}
+box = box.parentElement;
+}
+if (!box || box === document.body) box = document.body;
+tbl.style.zoom = '1';
+tbl.style.setProperty('margin-left', 'auto', 'important');
+tbl.style.setProperty('margin-right', 'auto', 'important');
+tbl.style.display = 'table';
+var boxW = box.clientWidth;
+var cs = window.getComputedStyle(box);
+var padL = parseFloat(cs.paddingLeft) || 0;
+var padR = parseFloat(cs.paddingRight) || 0;
+var sideGap = 10;
+var availW = boxW - padL - padR - (sideGap * 2);
+var tableW = tbl.scrollWidth || tbl.offsetWidth;
+if (availW > 100 && tableW > availW) {
+tbl.style.zoom = (availW / tableW).toFixed(4);
+}
+}
 fixUklonTable();
 setInterval(fixUklonTable, 1000);
-
 setTimeout(fixUklonTable, 400);
 setTimeout(fixUklonTable, 1200);
 setTimeout(fixUklonTable, 2500);
@@ -806,117 +742,88 @@ clearInterval(checkTimer);
 }, 200);
 })();
 """.trimIndent()
-                // --- ЭТА СТРОКА УЖЕ ЕСТЬ В ВАШЕМ КОДЕ ---
-                view?.evaluateJavascript(fixGraphJs, null)
-
-                // 🔻 ВСТАВЛЯЕМ СЮДА (НАЧАЛО) 🔻
-                val extractMdnsJs = """
-                    (function() {
-                        function findDevNameInDoc(doc) {
-                            var inputs = doc.querySelectorAll('input[type="text"], input:not([type])');
-                            for (var i = 0; i < inputs.length; i++) {
-                                var row = inputs[i].closest('tr, div, p, label') || inputs[i].parentElement;
-                                if (row && /Имя устройства/i.test(row.textContent || '')) {
-                                    var v = (inputs[i].value || '').trim();
-                                    if (v) return v;
-                                }
-                            }
-                            return '';
-                        }
-
-                        var direct = findDevNameInDoc(document);
-                        if (direct) {
-                            window._uklonDetectedName = direct;
-                            return;
-                        }
-
-                        fetch('/Settings/wifi.htm')
-                            .then(function(r) { return r.ok ? r.text() : ''; })
-                            .then(function(html) {
-                                if (!html) return;
-                                var doc = new DOMParser().parseFromString(html, 'text/html');
-                                var name = findDevNameInDoc(doc);
-                                if (name) window._uklonDetectedName = name;
-                            })
-                            .catch(function() {});
-                    })();
-                """.trimIndent()
-
-                view?.evaluateJavascript(extractMdnsJs, null)
-
-                view?.postDelayed({
-                    view.evaluateJavascript("(window._uklonDetectedName || '')") { rawName ->
-                        val detectedName = rawName?.trim('"')?.trim().orEmpty()
-                        if (detectedName.isNotEmpty() && detectedName != "null") {
-                            val currentIdx = spinnerDevices.selectedItemPosition
-                            if (currentIdx in devices.indices) {
-                                val (oldName, ip) = devices[currentIdx]
-                                val baseName = oldName.substringBefore(" •").trim()
-                                val newLabel = "$baseName • $detectedName"
-                                if (oldName != newLabel) {
-                                    devices[currentIdx] = newLabel to ip
-                                    saveDevicesList()
-                                    spinnerAdapter.clear()
-                                    spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
-                                    spinnerAdapter.notifyDataSetChanged()
-                                }
-                            }
-                        }
-                    }
-                }, 800)
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                if (request?.isForMainFrame == true) {
-                    val ip = getCurrentIp()
-                    val errorHtml = """
-                        <html><body style="background:#121212;color:#fff;font-family:sans-serif;text-align:center;padding-top:60px;">
-                        <h2 style="color:#FF5252;">Нет связи с устройством</h2>
-                        <p>Не удалось подключиться к <b>http://$ip</b></p>
-                        <p style="color:#aaa;font-size:14px;">Нажмите <b>«+ / −»</b> сверху → <b>«Найти UklonNano / Loger в сети Wi-Fi»</b></p>
-                        </body></html>
-                    """.trimIndent()
-                    webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
-                }
-            }
-        }
-    }
-
-
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
-        val handled = super.dispatchTouchEvent(ev)
-        if (ev?.action == android.view.MotionEvent.ACTION_UP) {
-            val delays = longArrayOf(1500L, 4000L)
-            for (delay in delays) {
-                webView.postDelayed({
-                    if (isFinishing || isDestroyed) return@postDelayed
-                    val params = webView.layoutParams
-                    val origHeight = webView.height
-                    if (origHeight > 10) {
-                        params.height = origHeight - 1
-                        webView.layoutParams = params
-                        webView.post {
-                            params.height = LinearLayout.LayoutParams.MATCH_PARENT
-                            webView.layoutParams = params
-                            webView.invalidate()
-                        }
-                    }
-                }, delay)
-            }
-        }
-        return handled
-    }
-
-    private fun setupBackNavigation() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack() else finish()
-            }
-        })
-    }
+view?.evaluateJavascript(fixGraphJs, null)
+val extractMdnsJs = """
+(function() {
+fetch('/settings?GetSettings=WiFi')
+.then(function(r) { return r.ok ? r.json() : null; })
+.then(function(data) {
+if (data && data.P) {
+var name = String(data.P).split('|')[0].trim();
+if (name) window._uklonDetectedName = name;
 }
+})
+.catch(function() {});
+})();
+""".trimIndent()
+view?.evaluateJavascript(extractMdnsJs, null)
+view?.postDelayed({
+view.evaluateJavascript("(window._uklonDetectedName || '')") { rawName ->
+val detectedName = rawName?.trim('"')?.trim().orEmpty()
+if (detectedName.isNotEmpty() && detectedName != "null") {
+val currentIdx = spinnerDevices.selectedItemPosition
+if (currentIdx in devices.indices) {
+val (oldName, ip) = devices[currentIdx]
+val baseName = oldName.substringBefore(" •").trim()
+val newLabel = "$baseName • $detectedName"
+if (oldName != newLabel) {
+devices[currentIdx] = newLabel to ip
+saveDevicesList()
+spinnerAdapter.clear()
+spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
+spinnerAdapter.notifyDataSetChanged()
+}
+}
+}
+}
+}, 800)
+}
+override fun onReceivedError(
+view: WebView?,
+request: WebResourceRequest?,
+error: WebResourceError?
+) {
+if (request?.isForMainFrame == true) {
+val ip = getCurrentIp()
+val errorHtml = """
 
+Нет связи с устройством
+Не удалось подключиться к http://$ip
+Нажмите «+ / −» сверху → «Найти UklonNano / Loger в сети Wi-Fi»
+""".trimIndent()
+webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+}
+}
+}
+}
+override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+val handled = super.dispatchTouchEvent(ev)
+if (ev?.action == android.view.MotionEvent.ACTION_UP) {
+val delays = longArrayOf(1500L, 4000L)
+for (delay in delays) {
+webView.postDelayed({
+if (isFinishing || isDestroyed) return@postDelayed
+val params = webView.layoutParams
+val origHeight = webView.height
+if (origHeight > 10) {
+params.height = origHeight - 1
+webView.layoutParams = params
+webView.post {
+params.height = LinearLayout.LayoutParams.MATCH_PARENT
+webView.layoutParams = params
+webView.invalidate()
+}
+}
+}, delay)
+}
+}
+return handled
+}
+private fun setupBackNavigation() {
+onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+override fun handleOnBackPressed() {
+if (webView.canGoBack()) webView.goBack() else finish()
+}
+})
+}
+}
