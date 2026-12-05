@@ -619,67 +619,90 @@ function fixUklonTable() {
     var tbl = document.querySelector('table:not(#Tabel)');
     if (!tbl || tbl.rows.length < 3) return;
 
-    // 1. Находим индекс колонки "Триггер" по тексту в шапке таблицы
-    var triggerIdx = -1;
-    var headers = tbl.querySelectorAll('th, tr:first-child td, tr:nth-child(2) td');
-    for (var i = 0; i < headers.length; i++) {
-        if ((headers[i].textContent || '').indexOf('Триггер') !== -1) {
-            triggerIdx = headers[i].cellIndex;
+    // 1. Находим первую строку данных с полным набором колонок
+    var sampleRow = null;
+    for (var r = 0; r < tbl.rows.length; r++) {
+        if (tbl.rows[r].cells.length >= 10) {
+            sampleRow = tbl.rows[r];
             break;
         }
     }
-    var sampleRow = tbl.rows[2];
-    if (triggerIdx === -1) {
-        triggerIdx = sampleRow.cells.length - 2;
-    }
+    if (!sampleRow) return;
 
-    var triggerCell = sampleRow.cells[triggerIdx];
+    // Предпоследняя ячейка в строке данных — это поле статуса "Триггер" (перед кнопками - / +)
+    var triggerCell = sampleRow.cells[sampleRow.cells.length - 2];
     if (!triggerCell) return;
 
-    // 2. Сбрасываем старые ограничения и замеряем текущую ширину колонки "Триггер"
-    triggerCell.style.width = '';
-    triggerCell.style.minWidth = '';
-    triggerCell.style.maxWidth = '';
-    var innerSample = triggerCell.querySelector('input, select, div, span');
-    if (innerSample) {
-        innerSample.style.width = '';
-        innerSample.style.minWidth = '';
-        innerSample.style.maxWidth = '';
+    // 2. Один раз замеряем исходную ширину колонки "Триггер" (без наших правок)
+    var origW = parseFloat(tbl.getAttribute('data-orig-trigger-w'));
+    if (!origW || origW < 50) {
+        var oldStyle = document.getElementById('uklon-trig-fix');
+        if (oldStyle) oldStyle.remove();
+        origW = triggerCell.getBoundingClientRect().width;
+        if (origW > 50) {
+            tbl.setAttribute('data-orig-trigger-w', origW);
+        }
     }
+    if (!origW || origW < 50) return;
 
-    var currentW = triggerCell.getBoundingClientRect().width;
-    if (currentW <= 40) return;
+    // Уменьшаем ширину ровно на 1/3 (оставляем 2/3)
+    var targetW = Math.round(origW * (2 / 3));
 
-    // Уменьшаем ширину на 1/3 (оставляем 2/3 от исходной)
-    var targetW = Math.round(currentW * (2 / 3));
-
-    // 3. Применяем новую ширину ко всем ячейкам столбца "Триггер" и их внутренним полям
-    for (var r = 0; r < tbl.rows.length; r++) {
-        var row = tbl.rows[r];
-        if (row.cells.length > triggerIdx && triggerIdx >= 0) {
-            var cell = row.cells[triggerIdx];
-            cell.style.setProperty('width', targetW + 'px', 'important');
-            cell.style.setProperty('min-width', targetW + 'px', 'important');
-            cell.style.setProperty('max-width', targetW + 'px', 'important');
-            cell.style.setProperty('overflow', 'hidden', 'important');
-            cell.style.setProperty('text-overflow', 'ellipsis', 'important');
-            cell.style.setProperty('white-space', 'nowrap', 'important');
-
+    // 3. Помечаем все ячейки колонки "Триггер" атрибутом data-uklon-trig
+    for (var i = 0; i < tbl.rows.length; i++) {
+        var row = tbl.rows[i];
+        var cell = null;
+        if (row.cells.length >= 10) {
+            cell = row.cells[row.cells.length - 2];
+        } else if ((row.textContent || '').indexOf('Триггер') !== -1) {
+            cell = row.cells[row.cells.length - 1];
+        }
+        if (cell) {
+            cell.setAttribute('data-uklon-trig', '1');
             var inner = cell.querySelector('input, select, div, span');
-            if (inner) {
-                inner.style.setProperty('width', '100%', 'important');
-                inner.style.setProperty('min-width', '0', 'important');
-                inner.style.setProperty('max-width', '100%', 'important');
-                inner.style.setProperty('box-sizing', 'border-box', 'important');
-                inner.style.setProperty('overflow', 'hidden', 'important');
-                inner.style.setProperty('text-overflow', 'ellipsis', 'important');
-            }
+            if (inner) inner.removeAttribute('size');
         }
     }
 
-    // 4. Центрируем таблицу в голубом поле с отступами по 10px слева и справа
-    var box = tbl.parentElement;
-    while (box && box !== document.body) {
+    // 4. Инжектируем CSS с !important: принудительно сжимаем колонку "Триггер" и убираем лишние margin из скина
+    var css =
+        'table:not(#Tabel) [data-uklon-trig="1"] {' +
+        '  width: ' + targetW + 'px !important;' +
+        '  min-width: ' + targetW + 'px !important;' +
+        '  max-width: ' + targetW + 'px !important;' +
+        '  overflow: hidden !important;' +
+        '  text-overflow: ellipsis !important;' +
+        '  white-space: nowrap !important;' +
+        '  box-sizing: border-box !important;' +
+        '}' +
+        'table:not(#Tabel) [data-uklon-trig="1"] > * {' +
+        '  width: ' + (targetW - 4) + 'px !important;' +
+        '  min-width: 0 !important;' +
+        '  max-width: ' + (targetW - 4) + 'px !important;' +
+        '  margin: 0 !important;' +
+        '  padding-left: 3px !important;' +
+        '  padding-right: 3px !important;' +
+        '  overflow: hidden !important;' +
+        '  text-overflow: ellipsis !important;' +
+        '  box-sizing: border-box !important;' +
+        '}' +
+        'table:not(#Tabel) button, table:not(#Tabel) input[type="button"] {' +
+        '  margin: 0 1px !important;' +
+        '}';
+
+    var stTag = document.getElementById('uklon-trig-fix');
+    if (!stTag) {
+        stTag = document.createElement('style');
+        stTag.id = 'uklon-trig-fix';
+        (document.head || document.documentElement).appendChild(stTag);
+    }
+    if (stTag.textContent !== css) {
+        stTag.textContent = css;
+    }
+
+    // 5. Центрируем таблицу в #SettingsView с отступами по 10px слева и справа
+    var box = tbl.closest('#SettingsView') || tbl.parentElement;
+    while (box && box !== document.body && box.id !== 'SettingsView') {
         var st = window.getComputedStyle(box);
         if (st.borderStyle !== 'none' || (st.backgroundColor && st.backgroundColor !== 'rgba(0, 0, 0, 0)' && st.backgroundColor !== 'transparent')) {
             break;
@@ -704,6 +727,7 @@ function fixUklonTable() {
         tbl.style.zoom = (availW / tableW).toFixed(4);
     }
 }
+
 
 fixUklonTable();
 setTimeout(fixUklonTable, 400);
