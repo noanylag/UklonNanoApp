@@ -784,28 +784,25 @@ clearInterval(checkTimer);
 }, 200);
 })();
 """.trimIndent()
-view?.evaluateJavascript(fixGraphJs, null)
-                // --- ЭТА СТРОКА УЖЕ ЕСТЬ В ВАШЕМ КОДЕ ---
                 view?.evaluateJavascript(fixGraphJs, null)
 
-                // 🔻 ВСТАВЛЯЕМ СЮДА (НАЧАЛО) 🔻
                 val extractMdnsJs = """
                     (function() {
                         var title = (document.title || '').trim();
-                        var bodyMatch = (document.body ? document.body.innerText : '').match(/[a-zA-Z0-9_-]+\.local/i);
-                        return JSON.stringify({
-                            title: title,
-                            localName: bodyMatch ? bodyMatch[0].toLowerCase() : ''
-                        });
+                        var bodyText = document.body ? document.body.innerText : '';
+                        var bodyMatch = bodyText.match(/[a-zA-Z0-9_-]+\.local/i);
+                        var localName = bodyMatch ? bodyMatch[0].toLowerCase() : '';
+                        return localName + '|||' + title;
                     })();
                 """.trimIndent()
 
-                view?.evaluateJavascript(extractMdnsJs) { rawJson ->
+                view?.evaluateJavascript(extractMdnsJs) { rawResult ->
                     try {
-                        val cleanJson = rawJson?.trim('"')?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: return@evaluateJavascript
-                        val obj = JSONObject(cleanJson)
-                        val localName = obj.optString("localName", "").trim()
-                        val pageTitle = obj.optString("title", "").trim()
+                        val cleaned = rawResult?.trim('"') ?: return@evaluateJavascript
+                        val parts = cleaned.split("|||")
+                        val localName = parts.getOrNull(0)?.trim().orEmpty()
+                        val pageTitle = parts.getOrNull(1)?.trim().orEmpty()
+
                         val detectedName = when {
                             localName.isNotEmpty() -> localName
                             pageTitle.isNotEmpty() && !pageTitle.contains("Нет связи", ignoreCase = true) -> pageTitle
@@ -820,64 +817,67 @@ view?.evaluateJavascript(fixGraphJs, null)
                                     val baseName = oldName.substringBefore(" •").trim()
                                     devices[currentIdx] = "$baseName • $detectedName" to ip
                                     saveDevicesList()
-                                    refreshSpinner(currentIdx)
+                                    spinnerAdapter.clear()
+                                    spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
+                                    spinnerAdapter.notifyDataSetChanged()
                                 }
                             }
                         }
-                    } catch (_: Exception) { }
+                    } catch (_: Exception) {
+                    }
                 }
-                // 🔺 КОНЕЦ ВСТАВКИ 🔺
-            } // <--- Закрывающая скобка onPageFinished (она уже есть в вашем файле)
+            }
 
             override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    val ip = getCurrentIp()
+                    val errorHtml = """
+                        <html><body style="background:#121212;color:#fff;font-family:sans-serif;text-align:center;padding-top:60px;">
+                        <h2 style="color:#FF5252;">Нет связи с устройством</h2>
+                        <p>Не удалось подключиться к <b>http://$ip</b></p>
+                        <p style="color:#aaa;font-size:14px;">Нажмите <b>«+ / −»</b> сверху → <b>«Найти UklonNano / Loger в сети Wi-Fi»</b></p>
+                        </body></html>
+                    """.trimIndent()
+                    webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+                }
+            }
+        }
+    }
 
-}
-override fun onReceivedError(
-view: WebView?,
-request: WebResourceRequest?,
-error: WebResourceError?
-) {
-if (request?.isForMainFrame == true) {
-val ip = getCurrentIp()
-val errorHtml = """
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev?.action == android.view.MotionEvent.ACTION_UP) {
+            val delays = longArrayOf(1500L, 4000L)
+            for (delay in delays) {
+                webView.postDelayed({
+                    if (isFinishing || isDestroyed) return@postDelayed
+                    val params = webView.layoutParams
+                    val origHeight = webView.height
+                    if (origHeight > 10) {
+                        params.height = origHeight - 1
+                        webView.layoutParams = params
+                        webView.post {
+                            params.height = LinearLayout.LayoutParams.MATCH_PARENT
+                            webView.layoutParams = params
+                            webView.invalidate()
+                        }
+                    }
+                }, delay)
+            }
+        }
+        return handled
+    }
 
-Нет связи с устройством
-Не удалось подключиться к http://$ip
-Нажмите «+ / −» сверху → «Найти UklonNano / Loger в сети Wi-Fi»
-""".trimIndent()
-webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
+    }
 }
-}
-}
-}
-override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
-val handled = super.dispatchTouchEvent(ev)
-if (ev?.action == android.view.MotionEvent.ACTION_UP) {
-val delays = longArrayOf(1500L, 4000L)
-for (delay in delays) {
-webView.postDelayed({
-if (isFinishing || isDestroyed) return@postDelayed
-val params = webView.layoutParams
-val origHeight = webView.height
-if (origHeight > 10) {
-params.height = origHeight - 1
-webView.layoutParams = params
-webView.post {
-params.height = LinearLayout.LayoutParams.MATCH_PARENT
-webView.layoutParams = params
-webView.invalidate()
-}
-}
-}, delay)
-}
-}
-return handled
-}
-private fun setupBackNavigation() {
-onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-override fun handleOnBackPressed() {
-if (webView.canGoBack()) webView.goBack() else finish()
-}
-})
-}
-}
+
