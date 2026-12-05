@@ -576,10 +576,11 @@ Toast.LENGTH_LONG
 return super.onConsoleMessage(cm)
 }
 override fun onShowFileChooser(
-w: WebView?,
-cb: ValueCallback<Array>?,
-params: FileChooserParams?
+    w: WebView?,
+    cb: ValueCallback<Array<Uri>>?,
+    params: FileChooserParams?
 ): Boolean {
+
 return this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
 }
 }
