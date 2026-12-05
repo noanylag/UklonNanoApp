@@ -718,13 +718,14 @@ setTimeout(fixUklonTable, 1200);
 setTimeout(fixUklonTable, 2500);
 window.addEventListener('resize', fixUklonTable);
 function fixDarkSkinLabels() {
-    var bg = window.getComputedStyle(document.body).backgroundColor;
-    var isDark = false;
-    var m = bg && bg.match(/\d+/g);
-    if (m && m.length >= 3) {
-        var brightness = (parseInt(m[0]) * 299 + parseInt(m[1]) * 587 + parseInt(m[2]) * 114) / 1000;
-        if (brightness < 128) isDark = true;
-    }
+    var rootStyle = window.getComputedStyle(document.documentElement);
+    var varColor = rootStyle.getPropertyValue('--text-color').trim().toLowerCase();
+    var bodyColor = window.getComputedStyle(document.body).color;
+
+    // Если активен тёмный скин (текст белый), задаём ярко-жёлтый цвет #FFD600
+    var isDark = (varColor === '#fff' || varColor === '#ffffff' || bodyColor === 'rgb(255, 255, 255)');
+    var targetColor = isDark ? '#FFD600' : (varColor || bodyColor);
+
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
     var nodes = [];
     var n;
@@ -743,13 +744,12 @@ function fixDarkSkinLabels() {
             span.appendChild(textNode);
             parent = span;
         }
-        if (isDark) {
-            parent.style.setProperty('color', '#FFD600', 'important');
-        } else {
-            parent.style.removeProperty('color');
+        if (targetColor) {
+            parent.style.setProperty('color', targetColor, 'important');
         }
     });
 }
+
 fixDarkSkinLabels();
 setTimeout(fixDarkSkinLabels, 600);
 document.addEventListener('click', function() { setTimeout(fixDarkSkinLabels, 150); });
