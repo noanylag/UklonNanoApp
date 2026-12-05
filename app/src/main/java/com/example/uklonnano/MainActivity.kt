@@ -864,11 +864,7 @@ clearInterval(checkTimer);
                         }
                     }
                 }, 800)
-                // 🔺 КОНЕЦ ВСТАВКИ 🔺
-            } // <--- Закрывающая скобка onPageFinished (она уже есть в вашем файле)
-
-            override fun onReceivedError(
-
+            }
 
             override fun onReceivedError(
                 view: WebView?,
@@ -889,6 +885,7 @@ clearInterval(checkTimer);
             }
         }
     }
+
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
         val handled = super.dispatchTouchEvent(ev)
