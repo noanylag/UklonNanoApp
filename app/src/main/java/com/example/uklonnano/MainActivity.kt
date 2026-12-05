@@ -598,35 +598,44 @@ transport?.webView = popupWebView
 resultMsg?.sendToTarget()
 return true
 }
-override fun onShowFileChooser(
-    webView: WebView?,
-    filePathCallback: ValueCallback<Array<Uri>>?,
-    fileChooserParams: FileChooserParams?
-): Boolean {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                try {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                } catch (_: Exception) {}
+                this@MainActivity.filePathCallback = filePathCallback
 
-try {
-this@MainActivity.filePathCallback?.onReceiveValue(null)
-} catch (_: Exception) {}
-this@MainActivity.filePathCallback = filePathCallback
-val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-addCategory(Intent.CATEGORY_OPENABLE)
-type = "/"
-}
-return try {
-fileChooserLauncher.launch(Intent.createChooser(getContentIntent, "Выберите файл"))
-true
-} catch (e: Exception) {
-try {
-val fallbackIntent = Intent(Intent.ACTION_PICK)
-fileChooserLauncher.launch(fallbackIntent)
-true
-} catch (e2: Exception) {
-this@MainActivity.filePathCallback = null
-Toast.makeText(this@MainActivity, "Установите любой файловый менеджер", Toast.LENGTH_LONG).show()
-false
-}
-}
-}
+                // 1. Основной способ для Android 5+ (системный проводник, игнорирует проблемный accept=".bin")
+                val openDocIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                }
+
+                // 2. Запасной способ (если системный DocumentsUI отключён в прошивке)
+                val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+
+                return try {
+                    fileChooserLauncher.launch(openDocIntent)
+                    true
+                } catch (_: Exception) {
+                    try {
+                        fileChooserLauncher.launch(getContentIntent)
+                        true
+                    } catch (_: Exception) {
+                        this@MainActivity.filePathCallback = null
+                        Toast.makeText(this@MainActivity, "Не найден проводник для выбора файла", Toast.LENGTH_LONG).show()
+                        false
+                    }
+                }
+            }
+
 }
 webView.webViewClient = object : WebViewClient() {
 override fun onPageFinished(view: WebView?, url: String?) {
