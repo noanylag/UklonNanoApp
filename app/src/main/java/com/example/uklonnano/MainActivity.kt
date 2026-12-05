@@ -556,10 +556,11 @@ Toast.LENGTH_LONG
 return super.onConsoleMessage(cm)
 }
 override fun onShowFileChooser(
-w: WebView?,
-cb: ValueCallback<Array>?,
-params: FileChooserParams?
+    w: WebView?,
+    cb: ValueCallback<Array<Uri>>?,
+    params: FileChooserParams?
 ): Boolean {
+
 return this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
 }
 }
@@ -578,10 +579,11 @@ resultMsg?.sendToTarget()
 return true
 }
 override fun onShowFileChooser(
-webView: WebView?,
-filePathCallback: ValueCallback<Array>?,
-fileChooserParams: FileChooserParams?
+    webView: WebView?,
+    filePathCallback: ValueCallback<Array<Uri>>?,
+    fileChooserParams: FileChooserParams?
 ): Boolean {
+
 try {
 this@MainActivity.filePathCallback?.onReceiveValue(null)
 } catch (_: Exception) {}
@@ -740,5 +742,36 @@ val errorHtml = """
 webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
 }
 }
+}
+}
+override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+val handled = super.dispatchTouchEvent(ev)
+if (ev?.action == android.view.MotionEvent.ACTION_UP) {
+val delays = longArrayOf(1500L, 4000L)
+for (delay in delays) {
+webView.postDelayed({
+if (isFinishing || isDestroyed) return@postDelayed
+val params = webView.layoutParams
+val origHeight = webView.height
+if (origHeight > 10) {
+params.height = origHeight - 1
+webView.layoutParams = params
+webView.post {
+params.height = LinearLayout.LayoutParams.MATCH_PARENT
+webView.layoutParams = params
+webView.invalidate()
+}
+}
+}, delay)
+}
+}
+return handled
+}
+private fun setupBackNavigation() {
+onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+override fun handleOnBackPressed() {
+if (webView.canGoBack()) webView.goBack() else finish()
+}
+})
 }
 }
