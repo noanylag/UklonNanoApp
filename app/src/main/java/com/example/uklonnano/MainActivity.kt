@@ -616,18 +616,16 @@ val fixGraphJs = """
 document.documentElement.style.overflowX = 'hidden';
 document.body.style.overflowX = 'hidden';
 function fixUklonTable() {
-    // 1. Ищем все <select> и <input> на странице, которые относятся к колонке "Триггер"
+    // 1. Ищем поля "Триггер" и делаем их в 2 раза шире, чем было при 2/3 (4/3 от исходного)
     var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
     fields.forEach(function(el) {
         var val = (el.value || el.textContent || '').trim();
-        // Определяем поле триггера по характерным словам или по ширине (> 130px) внутри блока настроек
         var isTrigger = /Пропуск|Ожидание|Достигли|Закончили|Триггер/i.test(val);
         if (!isTrigger && el.closest('#SettingsView') && el.offsetWidth > 140) {
             isTrigger = true;
         }
         if (!isTrigger) return;
 
-        // Запоминаем исходную ширину один раз
         var origW = parseFloat(el.getAttribute('data-orig-w'));
         if (!origW) {
             origW = el.getBoundingClientRect().width;
@@ -635,8 +633,8 @@ function fixUklonTable() {
         }
         if (!origW || origW <= 60) return;
 
-        // Уменьшаем ширину ровно на 1/3 (оставляем 2/3)
-        var targetW = Math.round(origW * (4 / 3));
+        // В 2 раза шире текущего варианта (2/3 * 2 = 4/3)
+      var targetW = Math.round(origW * 1.53);
 
         el.removeAttribute('size');
         el.style.setProperty('width', targetW + 'px', 'important');
@@ -646,7 +644,6 @@ function fixUklonTable() {
         el.style.setProperty('overflow', 'hidden', 'important');
         el.style.setProperty('text-overflow', 'ellipsis', 'important');
 
-        // Сжимаем также родительскую ячейку <td> или обёртку, если она есть
         var parentCell = el.closest('td, th');
         if (parentCell) {
             parentCell.style.setProperty('width', (targetW + 4) + 'px', 'important');
@@ -656,16 +653,18 @@ function fixUklonTable() {
         }
     });
 
-    // 2. Убираем лишние боковые отступы у кнопок - и + внутри настроек
+    // 2. Компактные отступы у кнопок - и + и центрирование таблицы
     var styleId = 'uklon-compact-fix';
     if (!document.getElementById(styleId)) {
         var st = document.createElement('style');
         st.id = styleId;
-        st.textContent = '#SettingsView button, #SettingsView input[type="button"], table button, table input[type="button"] { margin-left: 1px !important; margin-right: 1px !important; }';
+        st.textContent =
+            '#SettingsView button, #SettingsView input[type="button"], table button, table input[type="button"] { margin-left: 1px !important; margin-right: 1px !important; }' +
+            '#SettingsView table, table:not(#Tabel) { margin-left: auto !important; margin-right: auto !important; }';
         (document.head || document.documentElement).appendChild(st);
     }
 
-    // 3. Центрируем таблицу внутри голубого блока с отступами по 10px слева и справа
+    // 3. Центрируем таблицу и подгоняем общий масштаб под голубой блок с отступами по 10px
     var tbl = document.querySelector('#SettingsView table') || document.querySelector('table:not(#Tabel)');
     if (!tbl) return;
 
@@ -680,7 +679,8 @@ function fixUklonTable() {
     if (!box || box === document.body) box = document.body;
 
     tbl.style.zoom = '1';
-    tbl.style.margin = '0 auto';
+    tbl.style.setProperty('margin-left', 'auto', 'important');
+    tbl.style.setProperty('margin-right', 'auto', 'important');
     tbl.style.display = 'table';
 
     var boxW = box.clientWidth;
@@ -695,6 +695,7 @@ function fixUklonTable() {
         tbl.style.zoom = (availW / tableW).toFixed(4);
     }
 }
+
 
 fixUklonTable();
 setInterval(fixUklonTable, 1000);
