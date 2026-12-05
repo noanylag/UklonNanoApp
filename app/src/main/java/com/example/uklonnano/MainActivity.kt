@@ -636,7 +636,7 @@ function fixUklonTable() {
         if (!origW || origW <= 60) return;
 
         // Уменьшаем ширину ровно на 1/3 (оставляем 2/3)
-        var targetW = Math.round(origW * (2 / 3));
+        var targetW = Math.round(origW * (4 / 3));
 
         el.removeAttribute('size');
         el.style.setProperty('width', targetW + 'px', 'important');
