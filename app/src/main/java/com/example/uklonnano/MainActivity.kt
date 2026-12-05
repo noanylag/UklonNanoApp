@@ -75,8 +75,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnManageIp).setOnClickListener { showManageDialog() }
         findViewById<Button>(R.id.btnReload).setOnClickListener { loadCurrentDevice() }
-		findViewById<Button>(R.id.btnResetZoom).setOnClickListener { resetPageZoom() }
-
+        findViewById<Button>(R.id.btnResetZoom).setOnClickListener { resetPageZoom() }
 
         setupWebView()
         setupBackNavigation()
@@ -175,21 +174,18 @@ class MainActivity : AppCompatActivity() {
         val ip = getCurrentIp()
         webView.loadUrl("http://$ip")
     }
-	    private fun resetPageZoom() {
-        // Возвращаем масштаб страницы WebView к исходному (100%) и прокручиваем в левый край
+
+    private fun resetPageZoom() {
         webView.setInitialScale(100)
         while (webView.zoomOut()) {
-            // Плавно сбрасываем приближение до минимального (100%)
         }
         webView.scrollTo(0, webView.scrollY)
-        // Если на странице открыт график Dygraphs, также сбрасываем его внутренний зум
         webView.evaluateJavascript(
             "if (window._lastDygraph) { window._lastDygraph.resetZoom(); }",
             null
         )
         Toast.makeText(this, "Масштаб 100%", Toast.LENGTH_SHORT).show()
     }
-
 
     private fun showManageDialog() {
         val options = arrayOf(
@@ -241,7 +237,6 @@ class MainActivity : AppCompatActivity() {
         scanDialog.show()
 
         Thread {
-            // Храним пару: IP -> Название ("Loger" или "UklonNano")
             val foundDevices = ConcurrentLinkedQueue<Pair<String, String>>()
             val executor = Executors.newFixedThreadPool(40)
 
@@ -266,7 +261,6 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    // Возвращает "Loger", "UklonNano" или null, если это другое устройство
     private fun detectDeviceType(ip: String): String? {
         return try {
             val url = URL("http://$ip/")
@@ -280,89 +274,79 @@ class MainActivity : AppCompatActivity() {
                 conn.disconnect()
                 when {
                     body.contains("Loger", ignoreCase = true) ||
-                    body.contains("Unloger", ignoreCase = true) -> "Loger"
-                    body.contains("Uklon", ignoreCase = true) ||
-                    body.contains("Ubat", ignoreCase = true) -> "UklonNano"
-                    else -> null
-                }
-            } else {
-                conn.disconnect()
-                null
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun handleScanResults(foundList: List<Pair<String, String>>) {
-        if (foundList.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("Ничего не найдено")
-                .setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
-                .setPositiveButton("ОК", null)
-                .show()
-            return
-        }
-
-        val displayItems = Array(foundList.size) { i ->
-            val (ip, typeName) = foundList[i]
-            val alreadySaved = devices.any { it.second == ip }
-            if (alreadySaved) "$typeName ($ip) — уже в списке" else "$typeName ($ip)"
-        }
-
-        val checkedItems = BooleanArray(foundList.size) { i ->
-            devices.none { it.second == foundList[i].first }
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Найдено устройств: ${foundList.size}")
-            .setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
-                checkedItems[which] = isChecked
-            }
-            .setPositiveButton("Добавить выбранные") { _, _ ->
-                val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
-                addDevicesToList(selected)
-            }
-            .setNeutralButton("Добавить все") { _, _ ->
-                addDevicesToList(foundList)
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun addDevicesToList(itemsToAdd: List<Pair<String, String>>) {
-        if (itemsToAdd.isEmpty()) {
-            Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        var addedCount = 0
-        var targetIndex = -1
-
-        for ((ip, typeName) in itemsToAdd) {
-            val existingIdx = devices.indexOfFirst { it.second == ip }
-            if (existingIdx == -1) {
-                devices.add("$typeName (${ip.substringAfterLast('.')})" to ip)
-                addedCount++
-                if (targetIndex == -1) targetIndex = devices.lastIndex
-            } else if (targetIndex == -1) {
-                targetIndex = existingIdx
-            }
-        }
-
-        if (addedCount > 0) {
-            saveDevicesList()
-            Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(this, "Выбранные устройства уже были в списке", Toast.LENGTH_SHORT).show()
-        }
-
-        if (targetIndex != -1) {
-            refreshSpinner(targetIndex)
-            loadCurrentDevice()
-        }
-    }
-
+body.contains("Unloger", ignoreCase = true) -> "Loger"
+body.contains("Uklon", ignoreCase = true) ||
+body.contains("Ubat", ignoreCase = true) -> "UklonNano"
+else -> null
+}
+} else {
+conn.disconnect()
+null
+}
+} catch (e: Exception) {
+null
+}
+}
+private fun handleScanResults(foundList: List<Pair<String, String>>) {
+if (foundList.isEmpty()) {
+AlertDialog.Builder(this)
+.setTitle("Ничего не найдено")
+.setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
+.setPositiveButton("ОК", null)
+.show()
+return
+}
+val displayItems = Array(foundList.size) { i ->
+val (ip, typeName) = foundList[i]
+val alreadySaved = devices.any { it.second == ip }
+if (alreadySaved) "$typeName ($ip) — уже в списке" else "$typeName ($ip)"
+}
+val checkedItems = BooleanArray(foundList.size) { i ->
+devices.none { it.second == foundList[i].first }
+}
+AlertDialog.Builder(this)
+.setTitle("Найдено устройств: ${foundList.size}")
+.setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
+checkedItems[which] = isChecked
+}
+.setPositiveButton("Добавить выбранные") { _, _ ->
+val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
+addDevicesToList(selected)
+}
+.setNeutralButton("Добавить все") { _, _ ->
+addDevicesToList(foundList)
+}
+.setNegativeButton("Отмена", null)
+.show()
+}
+private fun addDevicesToList(itemsToAdd: List<Pair<String, String>>) {
+if (itemsToAdd.isEmpty()) {
+Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
+return
+}
+var addedCount = 0
+var targetIndex = -1
+for ((ip, typeName) in itemsToAdd) {
+val existingIdx = devices.indexOfFirst { it.second == ip }
+if (existingIdx == -1) {
+devices.add("$typeName (${ip.substringAfterLast('.')})" to ip)
+addedCount++
+if (targetIndex == -1) targetIndex = devices.lastIndex
+} else if (targetIndex == -1) {
+targetIndex = existingIdx
+}
+}
+if (addedCount > 0) {
+saveDevicesList()
+Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
+} else {
+Toast.makeText(this, "Выбранные устройства уже были в списке", Toast.LENGTH_SHORT).show()
+}
+if (targetIndex != -1) {
+refreshSpinner(targetIndex)
+loadCurrentDevice()
+}
+}
 private fun showAddDeviceDialog() {
 val layout = LinearLayout(this).apply {
 orientation = LinearLayout.VERTICAL
@@ -414,376 +398,347 @@ loadCurrentDevice()
 Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[nextIndex].first}", Toast.LENGTH_SHORT).show()
 }
 }
-        @SuppressLint("SetJavaScriptEnabled")
-    private fun setupWebView() {
-        webView.setLayerType(View.LAYER_TYPE_NONE, null)
+@SuppressLint("SetJavaScriptEnabled")
+private fun setupWebView() {
+webView.setLayerType(View.LAYER_TYPE_NONE, null)
+webView.settings.apply {
+javaScriptEnabled = true
+javaScriptCanOpenWindowsAutomatically = true
+setSupportMultipleWindows(true)
+domStorageEnabled = true
+databaseEnabled = true
+allowFileAccess = true
+allowContentAccess = true
+@Suppress("DEPRECATION")
+allowFileAccessFromFileURLs = true
+@Suppress("DEPRECATION")
+allowUniversalAccessFromFileURLs = true
+mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+useWideViewPort = true
+loadWithOverviewMode = true
+builtInZoomControls = true
+displayZoomControls = false
+cacheMode = WebSettings.LOAD_NO_CACHE
+userAgentString = userAgentString.replace("; wv", "")
+}
+webView.addJavascriptInterface(object {
+@JavascriptInterface
+fun saveBase64File(base64Data: String, fileName: String) {
+try {
+val pureBase64 = base64Data.substringAfter(",")
+val bytes = android.util.Base64.decode(pureBase64, android.util.Base64.DEFAULT)
+val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+android.os.Environment.DIRECTORY_DOWNLOADS
+)
+if (!downloadsDir.exists()) downloadsDir.mkdirs()
+val file = java.io.File(downloadsDir, fileName)
+file.writeBytes(bytes)
+runOnUiThread {
+Toast.makeText(this@MainActivity, "Настройки сохранены в Загрузки: $fileName", Toast.LENGTH_LONG).show()
+}
+} catch (e: Exception) {
+runOnUiThread {
+Toast.makeText(this@MainActivity, "Ошибка записи файла: ${e.message}", Toast.LENGTH_LONG).show()
+}
+}
+}
+}, "AndroidDownloader")
+webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+.ifBlank { "UklonNano_settings.ini" }
+if (url.startsWith("blob:") || url.startsWith("data:")) {
+val js = """
+(function() {
+var xhr = new XMLHttpRequest();
+xhr.open('GET', '$url', true);
+xhr.responseType = 'blob';
+xhr.onload = function() {
+if (this.status === 200) {
+var reader = new FileReader();
+reader.readAsDataURL(this.response);
+reader.onloadend = function() {
+AndroidDownloader.saveBase64File(reader.result, '$guessedName');
+};
+}
+};
+xhr.send();
+})();
+""".trimIndent()
+webView.evaluateJavascript(js, null)
+} else {
+try {
+val request = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+setMimeType(mimeType)
+addRequestHeader("User-Agent", userAgent)
+setTitle(guessedName)
+setDescription("Резервная копия настроек UklonNano")
+setNotificationVisibility(
+android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+)
+setDestinationInExternalPublicDir(
+android.os.Environment.DIRECTORY_DOWNLOADS,
+guessedName
+)
+}
+val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+dm.enqueue(request)
+Toast.makeText(this@MainActivity, "Сохранение $guessedName в Загрузки...", Toast.LENGTH_LONG).show()
+} catch (e: Exception) {
+Toast.makeText(this@MainActivity, "Ошибка скачивания: ${e.message}", Toast.LENGTH_LONG).show()
+}
+}
+}
+webView.webChromeClient = object : WebChromeClient() {
+override fun onProgressChanged(view: WebView?, newProgress: Int) {
+progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+progressBar.progress = newProgress
+}
+override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+Toast.makeText(
+this@MainActivity,
+"JS Error: ${consoleMessage.message()} (строка ${consoleMessage.lineNumber()})",
+Toast.LENGTH_LONG
+).show()
+}
+return super.onConsoleMessage(consoleMessage)
+}
+@SuppressLint("SetJavaScriptEnabled")
+override fun onCreateWindow(
+view: WebView?,
+isDialog: Boolean,
+isUserGesture: Boolean,
+resultMsg: android.os.Message?
+): Boolean {
+val popupWebView = WebView(this@MainActivity).apply {
+setLayerType(View.LAYER_TYPE_HARDWARE, null)
+settings.apply {
+javaScriptEnabled = true
+domStorageEnabled = true
+databaseEnabled = true
+allowFileAccess = true
+allowContentAccess = true
+@Suppress("DEPRECATION")
+allowFileAccessFromFileURLs = true
+@Suppress("DEPRECATION")
+allowUniversalAccessFromFileURLs = true
+mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+useWideViewPort = true
+loadWithOverviewMode = true
+builtInZoomControls = true
+displayZoomControls = false
+cacheMode = WebSettings.LOAD_NO_CACHE
+userAgentString = userAgentString.replace("; wv", "")
+}
+}
+val dialog = AlertDialog.Builder(
+this@MainActivity,
+android.R.style.Theme_Black_NoTitleBar_Fullscreen
+)
+.setView(popupWebView)
+.setNegativeButton("Закрыть график") { d, _ ->
+popupWebView.destroy()
+d.dismiss()
+}
+.create()
+popupWebView.webChromeClient = object : WebChromeClient() {
+override fun onCloseWindow(window: WebView?) {
+dialog.dismiss()
+}
+override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
+if (cm?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+Toast.makeText(
+this@MainActivity,
+"График JS: ${cm.message()}",
+Toast.LENGTH_LONG
+).show()
+}
+return super.onConsoleMessage(cm)
+}
+override fun onShowFileChooser(
+w: WebView?,
+cb: ValueCallback<Array>?,
+params: FileChooserParams?
+): Boolean {
+return this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
+}
+}
+popupWebView.webViewClient = object : WebViewClient() {
+override fun shouldOverrideUrlLoading(
+view: WebView?,
+request: WebResourceRequest?
+): Boolean {
+return false
+}
+}
+dialog.show()
+val transport = resultMsg?.obj as? WebView.WebViewTransport
+transport?.webView = popupWebView
+resultMsg?.sendToTarget()
+return true
+}
+override fun onShowFileChooser(
+webView: WebView?,
+filePathCallback: ValueCallback<Array>?,
+fileChooserParams: FileChooserParams?
+): Boolean {
+try {
+this@MainActivity.filePathCallback?.onReceiveValue(null)
+} catch (_: Exception) {}
+this@MainActivity.filePathCallback = filePathCallback
+val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+addCategory(Intent.CATEGORY_OPENABLE)
+type = "/"
+}
+return try {
+fileChooserLauncher.launch(Intent.createChooser(getContentIntent, "Выберите файл"))
+true
+} catch (e: Exception) {
+try {
+val fallbackIntent = Intent(Intent.ACTION_PICK)
+fileChooserLauncher.launch(fallbackIntent)
+true
+} catch (e2: Exception) {
+this@MainActivity.filePathCallback = null
+Toast.makeText(this@MainActivity, "Установите любой файловый менеджер", Toast.LENGTH_LONG).show()
+false
+}
+}
+}
+}
+webView.webViewClient = object : WebViewClient() {
+override fun onPageFinished(view: WebView?, url: String?) {
+super.onPageFinished(view, url)
+val fixGraphJs = """
+(function() {
+document.documentElement.style.overflowX = 'hidden';
+document.body.style.overflowX = 'hidden';
+function fixUklonTable() {
+var tbl = document.querySelector('table:not(#Tabel)');
+if (!tbl || tbl.rows.length < 3) return;
+var triggerIdx = -1;
+var headers = tbl.querySelectorAll('th, tr:first-child td, tr:nth-child(2) td');
+for (var i = 0; i < headers.length; i++) {
+if ((headers[i].textContent || '').indexOf('Триггер') !== -1) {
+triggerIdx = headers[i].cellIndex;
+break;
+}
+}
+var sampleRow = tbl.rows[2];
+if (triggerIdx === -1) {
+triggerIdx = sampleRow.cells.length - 2;
+}
+var plusColCell = sampleRow.cells[sampleRow.cells.length - 1];
+var triggerCell = sampleRow.cells[triggerIdx];
+if (plusColCell && triggerCell) {
+triggerCell.style.width = '';
+triggerCell.style.maxWidth = '';
+var plusColW = plusColCell.getBoundingClientRect().width || 36;
+var currentTriggerW = triggerCell.getBoundingClientRect().width || 180;
+var targetTriggerW = Math.max(Math.round(currentTriggerW - (plusColW * 3)), 60);
+for (var r = 0; r < tbl.rows.length; r++) {
+var row = tbl.rows[r];
+if (row.cells.length > triggerIdx && triggerIdx >= 0) {
+var cell = row.cells[triggerIdx];
+cell.style.width = targetTriggerW + 'px';
+cell.style.minWidth = targetTriggerW + 'px';
+cell.style.maxWidth = targetTriggerW + 'px';
+cell.style.overflow = 'hidden';
+cell.style.textOverflow = 'ellipsis';
+cell.style.whiteSpace = 'nowrap';
+var inner = cell.querySelector('select, input, div, span');
+if (inner) {
+inner.style.width = '100%';
+inner.style.maxWidth = '100%';
+inner.style.minWidth = '0';
+inner.style.overflow = 'hidden';
+inner.style.textOverflow = 'ellipsis';
+}
+}
+}
+}
+var box = tbl.parentElement;
+while (box && box !== document.body) {
+var st = window.getComputedStyle(box);
+if (st.borderStyle !== 'none' || (st.backgroundColor && st.backgroundColor !== 'rgba(0, 0, 0, 0)' && st.backgroundColor !== 'transparent')) {
+break;
+}
+box = box.parentElement;
+}
+if (!box || box === document.body) box = document.body;
+tbl.style.zoom = '1';
+tbl.style.margin = '0 auto';
+tbl.style.display = 'table';
+var boxW = box.clientWidth;
+var cs = window.getComputedStyle(box);
+var padL = parseFloat(cs.paddingLeft) || 0;
+var padR = parseFloat(cs.paddingRight) || 0;
+var sideGap = 10;
+var availW = boxW - padL - padR - (sideGap * 2);
+var tableW = tbl.scrollWidth || tbl.offsetWidth;
+if (availW > 100 && tableW > availW) {
+tbl.style.zoom = (availW / tableW).toFixed(4);
+}
+}
+fixUklonTable();
+setTimeout(fixUklonTable, 400);
+setTimeout(fixUklonTable, 1200);
+setTimeout(fixUklonTable, 2500);
+window.addEventListener('resize', fixUklonTable);
+if (window._dygraphHooked) return;
+window._dygraphHooked = true;
+function forceRepaint(el) {
+if (!el) return;
+el.style.transform = 'translateZ(0)';
+el.style.opacity = '0.999';
+setTimeout(function() {
+el.style.opacity = '1';
+}, 50);
+}
+var checkTimer = setInterval(function() {
+if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
+var OrigDygraph = window.Dygraph;
+window.Dygraph = function(div, data, opts) {
+opts = opts || {};
+opts.width = Math.max(div.clientWidth || 0, 680);
+opts.height = Math.max(div.clientHeight || 0, 380);
+var instance = new OrigDygraph(div, data, opts);
+window._lastDygraph = instance;
+forceRepaint(div);
+setTimeout(function() {
+instance.resize(680, 380);
+forceRepaint(div);
+}, 250);
+setTimeout(function() {
+instance.resize(680, 380);
+forceRepaint(div);
+}, 1000);
+return instance;
+};
+window.Dygraph.prototype = OrigDygraph.prototype;
+window.Dygraph._patched = true;
+clearInterval(checkTimer);
+}
+}, 200);
+})();
+""".trimIndent()
+view?.evaluateJavascript(fixGraphJs, null)
+}
+override fun onReceivedError(
+view: WebView?,
+request: WebResourceRequest?,
+error: WebResourceError?
+) {
+if (request?.isForMainFrame == true) {
+val ip = getCurrentIp()
+val errorHtml = """
 
-
-        webView.settings.apply {
-            javaScriptEnabled = true
-            javaScriptCanOpenWindowsAutomatically = true
-            setSupportMultipleWindows(true)
-            domStorageEnabled = true
-            databaseEnabled = true
-            allowFileAccess = true
-            allowContentAccess = true
-            @Suppress("DEPRECATION")
-            allowFileAccessFromFileURLs = true
-            @Suppress("DEPRECATION")
-            allowUniversalAccessFromFileURLs = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            builtInZoomControls = true
-            displayZoomControls = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
-            userAgentString = userAgentString.replace("; wv", "")
-        }
-
-
-
-        webView.addJavascriptInterface(object {
-            @JavascriptInterface
-            fun saveBase64File(base64Data: String, fileName: String) {
-                try {
-                    val pureBase64 = base64Data.substringAfter(",")
-                    val bytes = android.util.Base64.decode(pureBase64, android.util.Base64.DEFAULT)
-                    val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
-                        android.os.Environment.DIRECTORY_DOWNLOADS
-                    )
-                    if (!downloadsDir.exists()) downloadsDir.mkdirs()
-                    val file = java.io.File(downloadsDir, fileName)
-                    file.writeBytes(bytes)
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Настройки сохранены в Загрузки: $fileName", Toast.LENGTH_LONG).show()
-                    }
-                } catch (e: Exception) {
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Ошибка записи файла: ${e.message}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }, "AndroidDownloader")
-
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                .ifBlank { "UklonNano_settings.ini" }
-
-            if (url.startsWith("blob:") || url.startsWith("data:")) {
-                val js = """
-                    (function() {
-                        var xhr = new XMLHttpRequest();
-                        xhr.open('GET', '$url', true);
-                        xhr.responseType = 'blob';
-                        xhr.onload = function() {
-                            if (this.status === 200) {
-                                var reader = new FileReader();
-                                reader.readAsDataURL(this.response);
-                                reader.onloadend = function() {
-                                    AndroidDownloader.saveBase64File(reader.result, '$guessedName');
-                                };
-                            }
-                        };
-                        xhr.send();
-                    })();
-                """.trimIndent()
-                webView.evaluateJavascript(js, null)
-            } else {
-                try {
-                    val request = android.app.DownloadManager.Request(Uri.parse(url)).apply {
-                        setMimeType(mimeType)
-                        addRequestHeader("User-Agent", userAgent)
-                        setTitle(guessedName)
-                        setDescription("Резервная копия настроек UklonNano")
-                        setNotificationVisibility(
-                            android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                        )
-                        setDestinationInExternalPublicDir(
-                            android.os.Environment.DIRECTORY_DOWNLOADS,
-                            guessedName
-                        )
-                    }
-                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-                    dm.enqueue(request)
-                    Toast.makeText(this@MainActivity, "Сохранение $guessedName в Загрузки...", Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "Ошибка скачивания: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
-                progressBar.progress = newProgress
-            }
-
-            // Выводим ошибки JS на экран, чтобы сразу видеть, если скрипт графика ругается
-            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "JS Error: ${consoleMessage.message()} (строка ${consoleMessage.lineNumber()})",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-                return super.onConsoleMessage(consoleMessage)
-            }
-
-            @SuppressLint("SetJavaScriptEnabled")
-            override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: android.os.Message?
-            ): Boolean {
-                val popupWebView = WebView(this@MainActivity).apply {
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        databaseEnabled = true
-                        allowFileAccess = true
-                        allowContentAccess = true
-                        @Suppress("DEPRECATION")
-                        allowFileAccessFromFileURLs = true
-                        @Suppress("DEPRECATION")
-                        allowUniversalAccessFromFileURLs = true
-                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        useWideViewPort = true
-                        loadWithOverviewMode = true
-                        builtInZoomControls = true
-                        displayZoomControls = false
-                        cacheMode = WebSettings.LOAD_NO_CACHE
-                        userAgentString = userAgentString.replace("; wv", "")
-                    }
-                }
-
-                val dialog = AlertDialog.Builder(
-                    this@MainActivity,
-                    android.R.style.Theme_Black_NoTitleBar_Fullscreen
-                )
-                    .setView(popupWebView)
-                    .setNegativeButton("Закрыть график") { d, _ ->
-                        popupWebView.destroy()
-                        d.dismiss()
-                    }
-                    .create()
-
-                popupWebView.webChromeClient = object : WebChromeClient() {
-                    override fun onCloseWindow(window: WebView?) {
-                        dialog.dismiss()
-                    }
-
-                    override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
-                        if (cm?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "График JS: ${cm.message()}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                        return super.onConsoleMessage(cm)
-                    }
-
-                    override fun onShowFileChooser(
-                        w: WebView?,
-                        cb: ValueCallback<Array<Uri>>?,
-                        params: FileChooserParams?
-                    ): Boolean {
-                        return this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
-                    }
-                }
-
-                popupWebView.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?
-                    ): Boolean {
-                        return false
-                    }
-                }
-
-                dialog.show()
-
-                val transport = resultMsg?.obj as? WebView.WebViewTransport
-                transport?.webView = popupWebView
-                resultMsg?.sendToTarget()
-                return true
-            }
-
-            override fun onShowFileChooser(
-                webView: WebView?,
-                filePathCallback: ValueCallback<Array<Uri>>?,
-                fileChooserParams: FileChooserParams?
-            ): Boolean {
-                try {
-                    this@MainActivity.filePathCallback?.onReceiveValue(null)
-                } catch (_: Exception) {}
-                this@MainActivity.filePathCallback = filePathCallback
-
-                val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                }
-
-                return try {
-                    fileChooserLauncher.launch(Intent.createChooser(getContentIntent, "Выберите файл"))
-                    true
-                } catch (e: Exception) {
-                    try {
-                        val fallbackIntent = Intent(Intent.ACTION_PICK)
-                        fileChooserLauncher.launch(fallbackIntent)
-                        true
-                    } catch (e2: Exception) {
-                        this@MainActivity.filePathCallback = null
-                        Toast.makeText(this@MainActivity, "Установите любой файловый менеджер", Toast.LENGTH_LONG).show()
-                        false
-                    }
-                }
-            }
-        }
-            webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                val fixGraphJs = """
-                    (function() {
-                        document.documentElement.style.overflowX = 'hidden';
-                        document.body.style.overflowX = 'hidden';
-
-                        function fixUklonTable() {
-                            var tbl = document.querySelector('table:not(#Tabel)');
-                            if (!tbl) return;
-
-                            var box = tbl.parentElement;
-                            while (box && box !== document.body) {
-                                var st = window.getComputedStyle(box);
-                                if (st.borderStyle !== 'none' || (st.backgroundColor && st.backgroundColor !== 'rgba(0, 0, 0, 0)' && st.backgroundColor !== 'transparent')) {
-                                    break;
-                                }
-                                box = box.parentElement;
-                            }
-                            if (!box || box === document.body) box = document.body;
-
-                            tbl.style.zoom = '1';
-                            tbl.style.margin = '0 auto';
-
-                            var boxW = box.clientWidth;
-                            var cs = window.getComputedStyle(box);
-                            var padL = parseFloat(cs.paddingLeft) || 0;
-                            var padR = parseFloat(cs.paddingRight) || 0;
-
-                            var sideGap = 12;
-                            var availW = boxW - padL - padR - (sideGap * 2);
-                            var tableW = tbl.scrollWidth || tbl.offsetWidth;
-
-                            if (availW > 100 && tableW > availW) {
-                                var z = availW / tableW;
-                                tbl.style.zoom = z.toFixed(4);
-                                tbl.style.marginLeft = 'auto';
-                                tbl.style.marginRight = 'auto';
-                                tbl.style.display = 'table';
-                            }
-                        }
-
-                        fixUklonTable();
-                        setTimeout(fixUklonTable, 300);
-                        setTimeout(fixUklonTable, 1000);
-                        setTimeout(fixUklonTable, 2500);
-                        window.addEventListener('resize', fixUklonTable);
-
-                        if (window._dygraphHooked) return;
-                        window._dygraphHooked = true;
-
-                        function forceRepaint(el) {
-                            if (!el) return;
-                            el.style.transform = 'translateZ(0)';
-                            el.style.opacity = '0.999';
-                            setTimeout(function() {
-                                el.style.opacity = '1';
-                            }, 50);
-                        }
-
-                        var checkTimer = setInterval(function() {
-                            if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
-                                var OrigDygraph = window.Dygraph;
-                                window.Dygraph = function(div, data, opts) {
-                                    opts = opts || {};
-                                    opts.width = Math.max(div.clientWidth || 0, 680);
-                                    opts.height = Math.max(div.clientHeight || 0, 380);
-                                    var instance = new OrigDygraph(div, data, opts);
-                                    window._lastDygraph = instance;
-
-                                    forceRepaint(div);
-                                    setTimeout(function() {
-                                        instance.resize(680, 380);
-                                        forceRepaint(div);
-                                    }, 250);
-                                    setTimeout(function() {
-                                        instance.resize(680, 380);
-                                        forceRepaint(div);
-                                    }, 1000);
-                                    return instance;
-                                };
-                                window.Dygraph.prototype = OrigDygraph.prototype;
-                                window.Dygraph._patched = true;
-                                clearInterval(checkTimer);
-                            }
-                        }, 200);
-                    })();
-                """.trimIndent()
-                view?.evaluateJavascript(fixGraphJs, null)
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                if (request?.isForMainFrame == true) {
-                    val ip = getCurrentIp()
-                    val errorHtml = """
-                        <html><body style="background:#121212;color:#fff;font-family:sans-serif;text-align:center;padding-top:60px;">
-                        <h2 style="color:#FF5252;">Нет связи с устройством</h2>
-                        <p>Не удалось подключиться к <b>http://$ip</b></p>
-                        <p style="color:#aaa;font-size:14px;">Нажмите <b>«+ / −»</b> сверху → <b>«Найти UklonNano / Loger в сети Wi-Fi»</b></p>
-                        </body></html>
-                    """.trimIndent()
-                    webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
-                }
-            }
-        }
-    }
-
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
-        val handled = super.dispatchTouchEvent(ev)
-        if (ev?.action == android.view.MotionEvent.ACTION_UP) {
-            val delays = longArrayOf(1500L, 4000L)
-            for (delay in delays) {
-                webView.postDelayed({
-                    if (isFinishing || isDestroyed) return@postDelayed
-                    val params = webView.layoutParams
-                    val origHeight = webView.height
-                    if (origHeight > 10) {
-                        params.height = origHeight - 1
-                        webView.layoutParams = params
-                        webView.post {
-                            params.height = LinearLayout.LayoutParams.MATCH_PARENT
-                            webView.layoutParams = params
-                            webView.invalidate()
-                        }
-                    }
-                }, delay)
-            }
-        }
-        return handled
-    }
-
-    private fun setupBackNavigation() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack() else finish()
-            }
-        })
-    }
+Нет связи с устройством
+Не удалось подключиться к http://$ip
+Нажмите «+ / −» сверху → «Найти UklonNano / Loger в сети Wi-Fi»
+""".trimIndent()
+webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+}
+}
+}
 }
