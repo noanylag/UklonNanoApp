@@ -616,72 +616,95 @@ val fixGraphJs = """
 document.documentElement.style.overflowX = 'hidden';
 document.body.style.overflowX = 'hidden';
 function fixUklonTable() {
-var tbl = document.querySelector('table:not(#Tabel)');
-if (!tbl || tbl.rows.length < 3) return;
-var triggerIdx = -1;
-var headers = tbl.querySelectorAll('th, tr:first-child td, tr:nth-child(2) td');
-for (var i = 0; i < headers.length; i++) {
-if ((headers[i].textContent || '').indexOf('Триггер') !== -1) {
-triggerIdx = headers[i].cellIndex;
-break;
+    var tbl = document.querySelector('table:not(#Tabel)');
+    if (!tbl || tbl.rows.length < 3) return;
+
+    // 1. Находим индекс колонки "Триггер" по тексту в шапке таблицы
+    var triggerIdx = -1;
+    var headers = tbl.querySelectorAll('th, tr:first-child td, tr:nth-child(2) td');
+    for (var i = 0; i < headers.length; i++) {
+        if ((headers[i].textContent || '').indexOf('Триггер') !== -1) {
+            triggerIdx = headers[i].cellIndex;
+            break;
+        }
+    }
+    var sampleRow = tbl.rows[2];
+    if (triggerIdx === -1) {
+        triggerIdx = sampleRow.cells.length - 2;
+    }
+
+    var triggerCell = sampleRow.cells[triggerIdx];
+    if (!triggerCell) return;
+
+    // 2. Сбрасываем старые ограничения и замеряем текущую ширину колонки "Триггер"
+    triggerCell.style.width = '';
+    triggerCell.style.minWidth = '';
+    triggerCell.style.maxWidth = '';
+    var innerSample = triggerCell.querySelector('input, select, div, span');
+    if (innerSample) {
+        innerSample.style.width = '';
+        innerSample.style.minWidth = '';
+        innerSample.style.maxWidth = '';
+    }
+
+    var currentW = triggerCell.getBoundingClientRect().width;
+    if (currentW <= 40) return;
+
+    // Уменьшаем ширину на 1/3 (оставляем 2/3 от исходной)
+    var targetW = Math.round(currentW * (2 / 3));
+
+    // 3. Применяем новую ширину ко всем ячейкам столбца "Триггер" и их внутренним полям
+    for (var r = 0; r < tbl.rows.length; r++) {
+        var row = tbl.rows[r];
+        if (row.cells.length > triggerIdx && triggerIdx >= 0) {
+            var cell = row.cells[triggerIdx];
+            cell.style.setProperty('width', targetW + 'px', 'important');
+            cell.style.setProperty('min-width', targetW + 'px', 'important');
+            cell.style.setProperty('max-width', targetW + 'px', 'important');
+            cell.style.setProperty('overflow', 'hidden', 'important');
+            cell.style.setProperty('text-overflow', 'ellipsis', 'important');
+            cell.style.setProperty('white-space', 'nowrap', 'important');
+
+            var inner = cell.querySelector('input, select, div, span');
+            if (inner) {
+                inner.style.setProperty('width', '100%', 'important');
+                inner.style.setProperty('min-width', '0', 'important');
+                inner.style.setProperty('max-width', '100%', 'important');
+                inner.style.setProperty('box-sizing', 'border-box', 'important');
+                inner.style.setProperty('overflow', 'hidden', 'important');
+                inner.style.setProperty('text-overflow', 'ellipsis', 'important');
+            }
+        }
+    }
+
+    // 4. Центрируем таблицу в голубом поле с отступами по 10px слева и справа
+    var box = tbl.parentElement;
+    while (box && box !== document.body) {
+        var st = window.getComputedStyle(box);
+        if (st.borderStyle !== 'none' || (st.backgroundColor && st.backgroundColor !== 'rgba(0, 0, 0, 0)' && st.backgroundColor !== 'transparent')) {
+            break;
+        }
+        box = box.parentElement;
+    }
+    if (!box || box === document.body) box = document.body;
+
+    tbl.style.zoom = '1';
+    tbl.style.margin = '0 auto';
+    tbl.style.display = 'table';
+
+    var boxW = box.clientWidth;
+    var cs = window.getComputedStyle(box);
+    var padL = parseFloat(cs.paddingLeft) || 0;
+    var padR = parseFloat(cs.paddingRight) || 0;
+    var sideGap = 10;
+    var availW = boxW - padL - padR - (sideGap * 2);
+    var tableW = tbl.scrollWidth || tbl.offsetWidth;
+
+    if (availW > 100 && tableW > availW) {
+        tbl.style.zoom = (availW / tableW).toFixed(4);
+    }
 }
-}
-var sampleRow = tbl.rows[2];
-if (triggerIdx === -1) {
-triggerIdx = sampleRow.cells.length - 2;
-}
-var plusColCell = sampleRow.cells[sampleRow.cells.length - 1];
-var triggerCell = sampleRow.cells[triggerIdx];
-if (plusColCell && triggerCell) {
-triggerCell.style.width = '';
-triggerCell.style.maxWidth = '';
-var plusColW = plusColCell.getBoundingClientRect().width || 36;
-var currentTriggerW = triggerCell.getBoundingClientRect().width || 180;
-var targetTriggerW = Math.max(Math.round(currentTriggerW - (plusColW * 3)), 60);
-for (var r = 0; r < tbl.rows.length; r++) {
-var row = tbl.rows[r];
-if (row.cells.length > triggerIdx && triggerIdx >= 0) {
-var cell = row.cells[triggerIdx];
-cell.style.width = targetTriggerW + 'px';
-cell.style.minWidth = targetTriggerW + 'px';
-cell.style.maxWidth = targetTriggerW + 'px';
-cell.style.overflow = 'hidden';
-cell.style.textOverflow = 'ellipsis';
-cell.style.whiteSpace = 'nowrap';
-var inner = cell.querySelector('select, input, div, span');
-if (inner) {
-inner.style.width = '100%';
-inner.style.maxWidth = '100%';
-inner.style.minWidth = '0';
-inner.style.overflow = 'hidden';
-inner.style.textOverflow = 'ellipsis';
-}
-}
-}
-}
-var box = tbl.parentElement;
-while (box && box !== document.body) {
-var st = window.getComputedStyle(box);
-if (st.borderStyle !== 'none' || (st.backgroundColor && st.backgroundColor !== 'rgba(0, 0, 0, 0)' && st.backgroundColor !== 'transparent')) {
-break;
-}
-box = box.parentElement;
-}
-if (!box || box === document.body) box = document.body;
-tbl.style.zoom = '1';
-tbl.style.margin = '0 auto';
-tbl.style.display = 'table';
-var boxW = box.clientWidth;
-var cs = window.getComputedStyle(box);
-var padL = parseFloat(cs.paddingLeft) || 0;
-var padR = parseFloat(cs.paddingRight) || 0;
-var sideGap = 10;
-var availW = boxW - padL - padR - (sideGap * 2);
-var tableW = tbl.scrollWidth || tbl.offsetWidth;
-if (availW > 100 && tableW > availW) {
-tbl.style.zoom = (availW / tableW).toFixed(4);
-}
-}
+
 fixUklonTable();
 setTimeout(fixUklonTable, 400);
 setTimeout(fixUklonTable, 1200);
