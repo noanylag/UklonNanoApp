@@ -645,6 +645,7 @@ val fixGraphJs = """
 document.documentElement.style.overflowX = 'hidden';
 document.body.style.overflowX = 'hidden';
 function fixUklonTable() {
+    if (/Loger|Unloger/i.test(document.title)) return;
 var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
 fields.forEach(function(el) {
 var val = (el.value || el.textContent || '').trim();
@@ -726,31 +727,41 @@ setTimeout(function() {
 el.style.opacity = '1';
 }, 50);
 }
-var checkTimer = setInterval(function() {
-if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
-var OrigDygraph = window.Dygraph;
-window.Dygraph = function(div, data, opts) {
-opts = opts || {};
-opts.width = Math.max(div.clientWidth || 0, 680);
-opts.height = Math.max(div.clientHeight || 0, 380);
-var instance = new OrigDygraph(div, data, opts);
-window._lastDygraph = instance;
-forceRepaint(div);
-setTimeout(function() {
-instance.resize(680, 380);
-forceRepaint(div);
-}, 250);
-setTimeout(function() {
-instance.resize(680, 380);
-forceRepaint(div);
-}, 1000);
-return instance;
-};
-window.Dygraph.prototype = OrigDygraph.prototype;
-window.Dygraph._patched = true;
-clearInterval(checkTimer);
-}
-}, 200);
+                        var checkTimer = setInterval(function() {
+                            if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
+                                // Проверяем, не Loger ли это (на Loger штатный Dygraph работает сам, вмешательство ломает парсинг CSV)
+                                var isLoger = /Loger|Unloger/i.test(document.title + ' ' + (document.body ? document.body.innerText.slice(0, 300) : ''));
+                                if (isLoger) {
+                                    window.Dygraph._patched = true;
+                                    clearInterval(checkTimer);
+                                    return;
+                                }
+
+                                var OrigDygraph = window.Dygraph;
+                                window.Dygraph = function(div, data, opts) {
+                                    opts = opts || {};
+                                    if (!opts.width) opts.width = Math.max(div.clientWidth || 0, 680);
+                                    if (!opts.height) opts.height = Math.max(div.clientHeight || 0, 380);
+                                    var instance = new OrigDygraph(div, data, opts);
+                                    window._lastDygraph = instance;
+
+                                    forceRepaint(div);
+                                    setTimeout(function() {
+                                        try {
+                                            if (instance && typeof instance.numRows === 'function' && instance.numRows() > 0) {
+                                                instance.resize(680, 380);
+                                                forceRepaint(div);
+                                            }
+                                        } catch (e) {}
+                                    }, 400);
+                                    return instance;
+                                };
+                                window.Dygraph.prototype = OrigDygraph.prototype;
+                                window.Dygraph._patched = true;
+                                clearInterval(checkTimer);
+                            }
+                        }, 200);
+
 })();
 """.trimIndent()
 view?.evaluateJavascript(fixGraphJs, null)
