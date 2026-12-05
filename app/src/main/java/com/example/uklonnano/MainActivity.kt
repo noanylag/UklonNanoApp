@@ -717,6 +717,44 @@ setTimeout(fixUklonTable, 400);
 setTimeout(fixUklonTable, 1200);
 setTimeout(fixUklonTable, 2500);
 window.addEventListener('resize', fixUklonTable);
+function fixDarkSkinLabels() {
+    var bg = window.getComputedStyle(document.body).backgroundColor;
+    var isDark = false;
+    var m = bg && bg.match(/\d+/g);
+    if (m && m.length >= 3) {
+        var brightness = (parseInt(m[0]) * 299 + parseInt(m[1]) * 587 + parseInt(m[2]) * 114) / 1000;
+        if (brightness < 128) isDark = true;
+    }
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+    var nodes = [];
+    var n;
+    while (n = walker.nextNode()) {
+        if (n.nodeValue && (n.nodeValue.indexOf('Доступ к настройкам') !== -1 || n.nodeValue.indexOf('Показать движки') !== -1)) {
+            nodes.push(n);
+        }
+    }
+    nodes.forEach(function(textNode) {
+        var parent = textNode.parentElement;
+        if (!parent) return;
+        if (!parent.classList.contains('uklon-label-fixed')) {
+            var span = document.createElement('span');
+            span.className = 'uklon-label-fixed';
+            parent.insertBefore(span, textNode);
+            span.appendChild(textNode);
+            parent = span;
+        }
+        if (isDark) {
+            parent.style.setProperty('color', '#FFFFFF', 'important');
+        } else {
+            parent.style.removeProperty('color');
+        }
+    });
+}
+fixDarkSkinLabels();
+setTimeout(fixDarkSkinLabels, 600);
+document.addEventListener('click', function() { setTimeout(fixDarkSkinLabels, 150); });
+document.addEventListener('change', function() { setTimeout(fixDarkSkinLabels, 150); });
+
 if (window._dygraphHooked) return;
 window._dygraphHooked = true;
 function forceRepaint(el) {
