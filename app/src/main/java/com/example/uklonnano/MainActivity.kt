@@ -598,10 +598,11 @@ resultMsg?.sendToTarget()
 return true
 }
 override fun onShowFileChooser(
-webView: WebView?,
-filePathCallback: ValueCallback<Array>?,
-fileChooserParams: FileChooserParams?
+    webView: WebView?,
+    filePathCallback: ValueCallback<Array<Uri>>?,
+    fileChooserParams: FileChooserParams?
 ): Boolean {
+
 try {
 this@MainActivity.filePathCallback?.onReceiveValue(null)
 } catch (_: Exception) {}
