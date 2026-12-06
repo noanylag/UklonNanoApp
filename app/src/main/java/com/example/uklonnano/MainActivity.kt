@@ -671,56 +671,58 @@ xhr.send();
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                val fixGraphJs = """
+
+                val patchReaderJs = """
                     (function() {
-                        // Обход бага Android WebView, когда FileReader возвращает 0 байт для выбранного файла
-                        if (!window._fileReaderPatched) {
-                            window._fileReaderPatched = true;
-                            var origReadAsText = FileReader.prototype.readAsText;
-                            FileReader.prototype.readAsText = function(blob, encoding) {
-                                var self = this;
-                                if (blob && blob.size === 0 && window._injectedFileBase64) {
-                                    setTimeout(function() {
-                                        var bin = atob(window._injectedFileBase64);
-                                        var bytes = new Uint8Array(bin.length);
-                                        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-                                        var text = new TextDecoder(encoding || 'utf-8').decode(bytes);
-                                        Object.defineProperty(self, 'result', { value: text });
-                                        if (typeof self.onload === 'function') self.onload({ target: self });
-                                        self.dispatchEvent(new Event('load'));
-                                        if (typeof self.onloadend === 'function') self.onloadend({ target: self });
-                                        self.dispatchEvent(new Event('loadend'));
-                                    }, 20);
-                                    return;
-                                }
-                                return origReadAsText.apply(this, arguments);
-                            };
+                        if (window._fileReaderPatched) return;
+                        window._fileReaderPatched = true;
+                        var origReadAsText = FileReader.prototype.readAsText;
+                        FileReader.prototype.readAsText = function(blob, encoding) {
+                            var self = this;
+                            if (blob && blob.size === 0 && window._injectedFileBase64) {
+                                setTimeout(function() {
+                                    var bin = atob(window._injectedFileBase64);
+                                    var bytes = new Uint8Array(bin.length);
+                                    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                                    var text = new TextDecoder(encoding || 'utf-8').decode(bytes);
+                                    Object.defineProperty(self, 'result', { value: text });
+                                    if (typeof self.onload === 'function') self.onload({ target: self });
+                                    self.dispatchEvent(new Event('load'));
+                                    if (typeof self.onloadend === 'function') self.onloadend({ target: self });
+                                    self.dispatchEvent(new Event('loadend'));
+                                }, 20);
+                                return;
+                            }
+                            return origReadAsText.apply(this, arguments);
+                        };
+                        var origReadAsArrayBuffer = FileReader.prototype.readAsArrayBuffer;
+                        FileReader.prototype.readAsArrayBuffer = function(blob) {
+                            var self = this;
+                            if (blob && blob.size === 0 && window._injectedFileBase64) {
+                                setTimeout(function() {
+                                    var bin = atob(window._injectedFileBase64);
+                                    var bytes = new Uint8Array(bin.length);
+                                    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                                    Object.defineProperty(self, 'result', { value: bytes.buffer });
+                                    if (typeof self.onload === 'function') self.onload({ target: self });
+                                    self.dispatchEvent(new Event('load'));
+                                    if (typeof self.onloadend === 'function') self.onloadend({ target: self });
+                                    self.dispatchEvent(new Event('loadend'));
+                                }, 20);
+                                return;
+                            }
+                            return origReadAsArrayBuffer.apply(this, arguments);
+                        };
+                    })();
+                """.trimIndent()
+                view?.evaluateJavascript(patchReaderJs, null)
 
-                            var origReadAsArrayBuffer = FileReader.prototype.readAsArrayBuffer;
-                            FileReader.prototype.readAsArrayBuffer = function(blob) {
-                                var self = this;
-                                if (blob && blob.size === 0 && window._injectedFileBase64) {
-                                    setTimeout(function() {
-                                        var bin = atob(window._injectedFileBase64);
-                                        var bytes = new Uint8Array(bin.length);
-                                        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-                                        Object.defineProperty(self, 'result', { value: bytes.buffer });
-                                        if (typeof self.onload === 'function') self.onload({ target: self });
-                                        self.dispatchEvent(new Event('load'));
-                                        if (typeof self.onloadend === 'function') self.onloadend({ target: self });
-                                        self.dispatchEvent(new Event('loadend'));
-                                    }, 20);
-                                    return;
-                                }
-                                return origReadAsArrayBuffer.apply(this, arguments);
-                            };
-                        }
-
-
+                val fixGraphJs = """
 (function() {
 document.documentElement.style.overflowX = 'hidden';
 document.body.style.overflowX = 'hidden';
 function fixUklonTable() {
+
     if (/Loger|Unloger/i.test(document.title)) return;
 var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
 fields.forEach(function(el) {
@@ -736,10 +738,10 @@ origW = el.getBoundingClientRect().width;
 if (origW > 60) el.setAttribute('data-orig-w', origW);
 }
 if (!origW || origW <= 60) return;
-var targetW = Math.round(origW * 1.84);
+var targetW = Math.round(origW * 1.30);
 el.removeAttribute('size');
 el.style.setProperty('width', targetW + 'px', 'important');
-el.style.setProperty('min-width', targetW + 'px', 'important');
+el.style.setProperty('min-width', '0px', 'important');
 el.style.setProperty('max-width', targetW + 'px', 'important');
 el.style.setProperty('box-sizing', 'border-box', 'important');
 el.style.setProperty('overflow', 'hidden', 'important');
@@ -747,7 +749,7 @@ el.style.setProperty('text-overflow', 'ellipsis', 'important');
 var parentCell = el.closest('td, th');
 if (parentCell) {
 parentCell.style.setProperty('width', (targetW + 4) + 'px', 'important');
-parentCell.style.setProperty('min-width', (targetW + 4) + 'px', 'important');
+parentCell.style.setProperty('min-width', '0px', 'important');
 parentCell.style.setProperty('max-width', (targetW + 4) + 'px', 'important');
 parentCell.style.setProperty('overflow', 'hidden', 'important');
 }
@@ -780,13 +782,14 @@ var boxW = box.clientWidth;
 var cs = window.getComputedStyle(box);
 var padL = parseFloat(cs.paddingLeft) || 0;
 var padR = parseFloat(cs.paddingRight) || 0;
-var sideGap = 10;
+var sideGap = 22;
 var availW = boxW - padL - padR - (sideGap * 2);
 var tableW = tbl.scrollWidth || tbl.offsetWidth;
 if (availW > 100 && tableW > availW) {
 tbl.style.zoom = (availW / tableW).toFixed(4);
 }
 }
+
 fixUklonTable();
 setInterval(fixUklonTable, 1000);
 setTimeout(fixUklonTable, 400);

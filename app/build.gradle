@@ -4,11 +4,8 @@ plugins {
 }
 
 android {
-    buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
-    }
+    namespace 'com.example.uklonnano'
+    compileSdk 34
 
     signingConfigs {
         debug {
@@ -16,18 +13,24 @@ android {
             storePassword 'uklon123'
             keyAlias 'uklonkey'
             keyPassword 'uklon123'
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
-
-    namespace 'com.example.uklonnano'
-    compileSdk 34
 
     defaultConfig {
         applicationId "com.example.uklonnano"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 3
+        versionName "1.2"
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            debuggable true
+        }
     }
 
     compileOptions {
