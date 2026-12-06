@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -36,21 +37,54 @@ class MainActivity : AppCompatActivity() {
     private val devices = mutableListOf<Pair<String, String>>()
     private lateinit var spinnerAdapter: ArrayAdapter<String>
 
+    private fun copyUriToCacheWithRealName(uri: Uri): Uri {
+        return try {
+            var fileName = "upload_file.bin"
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1 && cursor.moveToFirst()) {
+                    fileName = cursor.getString(nameIndex) ?: fileName
+                }
+            }
+
+            val tempFile = java.io.File(cacheDir, fileName)
+            contentResolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                tempFile
+            )
+        } catch (_: Exception) {
+            uri
+        }
+
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val data = result.data
-        val results: Array<Uri>? = if (result.resultCode == RESULT_OK && data != null) {
-            when {
-                data.clipData != null -> {
-                    Array(data.clipData!!.itemCount) { i -> data.clipData!!.getItemAt(i).uri }
-                }
-                data.data != null -> arrayOf(data.data!!)
-                else -> null
-            }
+        val uri = if (result.resultCode == RESULT_OK && data != null) {
+            data.data ?: data.clipData?.getItemAt(0)?.uri
         } else {
             null
         }
+
+        if (uri != null) {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                    webView.evaluateJavascript("window._injectedFileBase64 = '$b64';", null)
+                }
+            } catch (_: Exception) {}
+        }
+
+        val results: Array<Uri>? = if (uri != null) arrayOf(uri) else null
         try {
             filePathCallback?.onReceiveValue(results)
         } catch (e: Exception) {
@@ -59,6 +93,10 @@ class MainActivity : AppCompatActivity() {
             filePathCallback = null
         }
     }
+
+
+
+
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -275,199 +313,199 @@ class MainActivity : AppCompatActivity() {
                 executor.execute {
                     val info = detectDeviceInfo(targetIp)
                     if (info != null) {
-foundDevices.add(Triple(targetIp, info.first, info.second))
-}
-}
-}
-executor.shutdown()
-executor.awaitTermination(5, TimeUnit.SECONDS)
-val results = foundDevices.toList().sortedBy { it.first }
-runOnUiThread {
-scanDialog.dismiss()
-handleScanResults(results)
-}
-}.start()
-}
-private fun detectDeviceInfo(ip: String): Pair<String, String?>? {
-val body = fetchUrlText("http://$ip/") ?: return null
-val type = when {
-body.contains("Loger", ignoreCase = true) ||
-body.contains("Unloger", ignoreCase = true) -> "Loger"
-body.contains("Uklon", ignoreCase = true) ||
-body.contains("Ubat", ignoreCase = true) -> "UklonNano"
-else -> null
-} ?: return null
-val wifiJson = fetchUrlText("http://$ip/settings?GetSettings=WiFi")
-val mdns = if (wifiJson != null) extractNameFromWifiSettings(wifiJson) else null
-return type to mdns
-}
-private fun handleScanResults(foundList: List<Triple<String, String, String?>>) {
-if (foundList.isEmpty()) {
-AlertDialog.Builder(this)
-.setTitle("Ничего не найдено")
-.setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
-.setPositiveButton("ОК", null)
-.show()
-return
-}
-val displayItems = Array(foundList.size) { i ->
-val (ip, typeName, mdnsName) = foundList[i]
-val titlePart = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else typeName
-val alreadySaved = devices.any { it.second == ip }
-if (alreadySaved) "$titlePart ($ip) — в списке" else "$titlePart ($ip)"
-}
-val checkedItems = BooleanArray(foundList.size) { i ->
-devices.none { it.second == foundList[i].first }
-}
-AlertDialog.Builder(this)
-.setTitle("Найдено устройств: ${foundList.size}")
-.setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
-checkedItems[which] = isChecked
-}
-.setPositiveButton("Добавить выбранные") { _, _ ->
-val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
-addDevicesToList(selected)
-}
-.setNeutralButton("Добавить все") { _, _ ->
-addDevicesToList(foundList)
-}
-.setNegativeButton("Отмена", null)
-.show()
-}
-private fun addDevicesToList(itemsToAdd: List<Triple<String, String, String?>>) {
-if (itemsToAdd.isEmpty()) {
-Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
-return
-}
-var addedCount = 0
-var targetIndex = -1
-for ((ip, typeName, mdnsName) in itemsToAdd) {
-val label = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else "$typeName (${ip.substringAfterLast('.')})"
-val existingIdx = devices.indexOfFirst { it.second == ip }
-if (existingIdx == -1) {
-devices.add(label to ip)
-addedCount++
-if (targetIndex == -1) targetIndex = devices.lastIndex
-} else {
-if (!mdnsName.isNullOrBlank() && devices[existingIdx].first != label) {
-devices[existingIdx] = label to ip
-saveDevicesList()
-}
-if (targetIndex == -1) targetIndex = existingIdx
-}
-}
-if (addedCount > 0) {
-saveDevicesList()
-Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
-} else {
-Toast.makeText(this, "Список устройств обновлён", Toast.LENGTH_SHORT).show()
-}
-if (targetIndex != -1) {
-refreshSpinner(targetIndex)
-loadCurrentDevice()
-}
-}
-private fun showAddDeviceDialog() {
-val layout = LinearLayout(this).apply {
-orientation = LinearLayout.VERTICAL
-setPadding(48, 24, 48, 8)
-}
-val inputName = EditText(this).apply {
-hint = "Название (например: ЗУ №2 или Гараж)"
-}
-val inputIp = EditText(this).apply {
-hint = "IP-адрес (например: 192.168.1.102)"
-}
-layout.addView(inputName)
-layout.addView(inputIp)
-AlertDialog.Builder(this)
-.setTitle("Добавить зарядное устройство")
-.setView(layout)
-.setPositiveButton("Сохранить") { _, _ ->
-val ip = inputIp.text.toString().trim()
-val name = inputName.text.toString().trim().ifEmpty { "ЗУ #${devices.size + 1}" }
-if (ip.isNotEmpty()) {
-devices.add(name to ip)
-saveDevicesList()
-refreshSpinner(devices.lastIndex)
-loadCurrentDevice()
-}
-}
-.setNegativeButton("Отмена", null)
-.show()
-}
-private fun deleteCurrentDevice() {
-if (devices.size <= 1) {
-Toast.makeText(this, "Нельзя удалить последний адрес", Toast.LENGTH_SHORT).show()
-return
-}
-val idx = spinnerDevices.selectedItemPosition
-if (idx in devices.indices) {
-val removedName = devices[idx].first
-devices.removeAt(idx)
-saveDevicesList()
-val nextIndex = if (idx > 0) idx - 1 else 0
-getSharedPreferences("uklon_prefs", Context.MODE_PRIVATE)
-.edit()
-.putInt("selected_index", nextIndex)
-.apply()
-refreshSpinner(nextIndex)
-webView.stopLoading()
-webView.loadUrl("about:blank")
-loadCurrentDevice()
-Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[nextIndex].first}", Toast.LENGTH_SHORT).show()
-}
-}
-@SuppressLint("SetJavaScriptEnabled")
-private fun setupWebView() {
-webView.setLayerType(View.LAYER_TYPE_NONE, null)
-webView.settings.apply {
-javaScriptEnabled = true
-javaScriptCanOpenWindowsAutomatically = true
-setSupportMultipleWindows(true)
-domStorageEnabled = true
-databaseEnabled = true
-allowFileAccess = true
-allowContentAccess = true
-@Suppress("DEPRECATION")
-allowFileAccessFromFileURLs = true
-@Suppress("DEPRECATION")
-allowUniversalAccessFromFileURLs = true
-mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-useWideViewPort = true
-loadWithOverviewMode = true
-builtInZoomControls = true
-displayZoomControls = false
-cacheMode = WebSettings.LOAD_NO_CACHE
-userAgentString = userAgentString.replace("; wv", "")
-}
-webView.addJavascriptInterface(object {
-@JavascriptInterface
-fun saveBase64File(base64Data: String, fileName: String) {
-try {
-val pureBase64 = base64Data.substringAfter(",")
-val bytes = android.util.Base64.decode(pureBase64, android.util.Base64.DEFAULT)
-val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
-android.os.Environment.DIRECTORY_DOWNLOADS
-)
-if (!downloadsDir.exists()) downloadsDir.mkdirs()
-val file = java.io.File(downloadsDir, fileName)
-file.writeBytes(bytes)
-runOnUiThread {
-Toast.makeText(this@MainActivity, "Настройки сохранены в Загрузки: $fileName", Toast.LENGTH_LONG).show()
-}
-} catch (e: Exception) {
-runOnUiThread {
-Toast.makeText(this@MainActivity, "Ошибка записи файла: ${e.message}", Toast.LENGTH_LONG).show()
-}
-}
-}
-}, "AndroidDownloader")
-webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-.ifBlank { "UklonNano_settings.ini" }
-if (url.startsWith("blob:") || url.startsWith("data:")) {
-val js = """
+                        foundDevices.add(Triple(targetIp, info.first, info.second))
+                    }
+                }
+            }
+            executor.shutdown()
+            executor.awaitTermination(5, TimeUnit.SECONDS)
+            val results = foundDevices.toList().sortedBy { it.first }
+            runOnUiThread {
+                scanDialog.dismiss()
+                handleScanResults(results)
+            }
+        }.start()
+    }
+    private fun detectDeviceInfo(ip: String): Pair<String, String?>? {
+        val body = fetchUrlText("http://$ip/") ?: return null
+        val type = when {
+            body.contains("Loger", ignoreCase = true) ||
+                    body.contains("Unloger", ignoreCase = true) -> "Loger"
+            body.contains("Uklon", ignoreCase = true) ||
+                    body.contains("Ubat", ignoreCase = true) -> "UklonNano"
+            else -> null
+        } ?: return null
+        val wifiJson = fetchUrlText("http://$ip/settings?GetSettings=WiFi")
+        val mdns = if (wifiJson != null) extractNameFromWifiSettings(wifiJson) else null
+        return type to mdns
+    }
+    private fun handleScanResults(foundList: List<Triple<String, String, String?>>) {
+        if (foundList.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Ничего не найдено")
+                .setMessage("Устройства UklonNano и Loger в текущей Wi-Fi сети не обнаружены.\n\nУбедитесь, что приборы включены и подключены к этому же роутеру.")
+                .setPositiveButton("ОК", null)
+                .show()
+            return
+        }
+        val displayItems = Array(foundList.size) { i ->
+            val (ip, typeName, mdnsName) = foundList[i]
+            val titlePart = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else typeName
+            val alreadySaved = devices.any { it.second == ip }
+            if (alreadySaved) "$titlePart ($ip) — в списке" else "$titlePart ($ip)"
+        }
+        val checkedItems = BooleanArray(foundList.size) { i ->
+            devices.none { it.second == foundList[i].first }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Найдено устройств: ${foundList.size}")
+            .setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
+                checkedItems[which] = isChecked
+            }
+            .setPositiveButton("Добавить выбранные") { _, _ ->
+                val selected = foundList.filterIndexed { index, _ -> checkedItems[index] }
+                addDevicesToList(selected)
+            }
+            .setNeutralButton("Добавить все") { _, _ ->
+                addDevicesToList(foundList)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+    private fun addDevicesToList(itemsToAdd: List<Triple<String, String, String?>>) {
+        if (itemsToAdd.isEmpty()) {
+            Toast.makeText(this, "Не выбрано ни одного устройства", Toast.LENGTH_SHORT).show()
+            return
+        }
+        var addedCount = 0
+        var targetIndex = -1
+        for ((ip, typeName, mdnsName) in itemsToAdd) {
+            val label = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else "$typeName (${ip.substringAfterLast('.')})"
+            val existingIdx = devices.indexOfFirst { it.second == ip }
+            if (existingIdx == -1) {
+                devices.add(label to ip)
+                addedCount++
+                if (targetIndex == -1) targetIndex = devices.lastIndex
+            } else {
+                if (!mdnsName.isNullOrBlank() && devices[existingIdx].first != label) {
+                    devices[existingIdx] = label to ip
+                    saveDevicesList()
+                }
+                if (targetIndex == -1) targetIndex = existingIdx
+            }
+        }
+        if (addedCount > 0) {
+            saveDevicesList()
+            Toast.makeText(this, "Добавлено новых устройств: $addedCount", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Список устройств обновлён", Toast.LENGTH_SHORT).show()
+        }
+        if (targetIndex != -1) {
+            refreshSpinner(targetIndex)
+            loadCurrentDevice()
+        }
+    }
+    private fun showAddDeviceDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val inputName = EditText(this).apply {
+            hint = "Название (например: ЗУ №2 или Гараж)"
+        }
+        val inputIp = EditText(this).apply {
+            hint = "IP-адрес (например: 192.168.1.102)"
+        }
+        layout.addView(inputName)
+        layout.addView(inputIp)
+        AlertDialog.Builder(this)
+            .setTitle("Добавить зарядное устройство")
+            .setView(layout)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val ip = inputIp.text.toString().trim()
+                val name = inputName.text.toString().trim().ifEmpty { "ЗУ #${devices.size + 1}" }
+                if (ip.isNotEmpty()) {
+                    devices.add(name to ip)
+                    saveDevicesList()
+                    refreshSpinner(devices.lastIndex)
+                    loadCurrentDevice()
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+    private fun deleteCurrentDevice() {
+        if (devices.size <= 1) {
+            Toast.makeText(this, "Нельзя удалить последний адрес", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val idx = spinnerDevices.selectedItemPosition
+        if (idx in devices.indices) {
+            val removedName = devices[idx].first
+            devices.removeAt(idx)
+            saveDevicesList()
+            val nextIndex = if (idx > 0) idx - 1 else 0
+            getSharedPreferences("uklon_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putInt("selected_index", nextIndex)
+                .apply()
+            refreshSpinner(nextIndex)
+            webView.stopLoading()
+            webView.loadUrl("about:blank")
+            loadCurrentDevice()
+            Toast.makeText(this, "Удалено: $removedName. Переход к ${devices[nextIndex].first}", Toast.LENGTH_SHORT).show()
+        }
+    }
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+        webView.setLayerType(View.LAYER_TYPE_NONE, null)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = true
+            allowContentAccess = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = true
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            cacheMode = WebSettings.LOAD_NO_CACHE
+            userAgentString = userAgentString.replace("; wv", "")
+        }
+        webView.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun saveBase64File(base64Data: String, fileName: String) {
+                try {
+                    val pureBase64 = base64Data.substringAfter(",")
+                    val bytes = android.util.Base64.decode(pureBase64, android.util.Base64.DEFAULT)
+                    val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS
+                    )
+                    if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                    val file = java.io.File(downloadsDir, fileName)
+                    file.writeBytes(bytes)
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Настройки сохранены в Загрузки: $fileName", Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Ошибка записи файла: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }, "AndroidDownloader")
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                .ifBlank { "UklonNano_settings.ini" }
+            if (url.startsWith("blob:") || url.startsWith("data:")) {
+                val js = """
 (function() {
 var xhr = new XMLHttpRequest();
 xhr.open('GET', '$url', true);
@@ -484,120 +522,110 @@ AndroidDownloader.saveBase64File(reader.result, '$guessedName');
 xhr.send();
 })();
 """.trimIndent()
-webView.evaluateJavascript(js, null)
-} else {
-try {
-val request = android.app.DownloadManager.Request(Uri.parse(url)).apply {
-setMimeType(mimeType)
-addRequestHeader("User-Agent", userAgent)
-setTitle(guessedName)
-setDescription("Резервная копия настроек UklonNano")
-setNotificationVisibility(
-android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-)
-setDestinationInExternalPublicDir(
-android.os.Environment.DIRECTORY_DOWNLOADS,
-guessedName
-)
-}
-val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-dm.enqueue(request)
-Toast.makeText(this@MainActivity, "Сохранение $guessedName в Загрузки...", Toast.LENGTH_LONG).show()
-} catch (e: Exception) {
-Toast.makeText(this@MainActivity, "Ошибка скачивания: ${e.message}", Toast.LENGTH_LONG).show()
-}
-}
-}
-webView.webChromeClient = object : WebChromeClient() {
-override fun onProgressChanged(view: WebView?, newProgress: Int) {
-progressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
-progressBar.progress = newProgress
-}
-override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-Toast.makeText(
-this@MainActivity,
-"JS Error: ${consoleMessage.message()} (строка ${consoleMessage.lineNumber()})",
-Toast.LENGTH_LONG
-).show()
-}
-return super.onConsoleMessage(consoleMessage)
-}
-@SuppressLint("SetJavaScriptEnabled")
-override fun onCreateWindow(
-view: WebView?,
-isDialog: Boolean,
-isUserGesture: Boolean,
-resultMsg: android.os.Message?
-): Boolean {
-val popupWebView = WebView(this@MainActivity).apply {
-setLayerType(View.LAYER_TYPE_HARDWARE, null)
-settings.apply {
-javaScriptEnabled = true
-domStorageEnabled = true
-databaseEnabled = true
-allowFileAccess = true
-allowContentAccess = true
-@Suppress("DEPRECATION")
-allowFileAccessFromFileURLs = true
-@Suppress("DEPRECATION")
-allowUniversalAccessFromFileURLs = true
-mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-useWideViewPort = true
-loadWithOverviewMode = true
-builtInZoomControls = true
-displayZoomControls = false
-cacheMode = WebSettings.LOAD_NO_CACHE
-userAgentString = userAgentString.replace("; wv", "")
-}
-}
-val dialog = AlertDialog.Builder(
-this@MainActivity,
-android.R.style.Theme_Black_NoTitleBar_Fullscreen
-)
-.setView(popupWebView)
-.setNegativeButton("Закрыть график") { d, _ ->
-popupWebView.destroy()
-d.dismiss()
-}
-.create()
-popupWebView.webChromeClient = object : WebChromeClient() {
-override fun onCloseWindow(window: WebView?) {
-dialog.dismiss()
-}
-override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
-if (cm?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-Toast.makeText(
-this@MainActivity,
-"График JS: ${cm.message()}",
-Toast.LENGTH_LONG
-).show()
-}
-return super.onConsoleMessage(cm)
-}
-override fun onShowFileChooser(
-    w: WebView?,
-    cb: ValueCallback<Array<Uri>>?,
-    params: FileChooserParams?
-): Boolean {
+                webView.evaluateJavascript(js, null)
+            } else {
+                try {
+                    val request = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+                        setMimeType(mimeType)
+                        addRequestHeader("User-Agent", userAgent)
+                        setTitle(guessedName)
+                        setDescription("Резервная копия настроек UklonNano")
+                        setNotificationVisibility(
+                            android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                        )
+                        setDestinationInExternalPublicDir(
+                            android.os.Environment.DIRECTORY_DOWNLOADS,
+                            guessedName
+                        )
+                    }
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                    dm.enqueue(request)
+                    Toast.makeText(this@MainActivity, "Сохранение $guessedName в Загрузки...", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Ошибка скачивания: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        webView.webChromeClient = object : WebChromeClient() {
+            @SuppressLint("SetJavaScriptEnabled")
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message?
+            ): Boolean {
+                val popupWebView = WebView(this@MainActivity).apply {
+                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        databaseEnabled = true
+                        allowFileAccess = true
+                        allowContentAccess = true
+                        @Suppress("DEPRECATION")
+                        allowFileAccessFromFileURLs = true
+                        @Suppress("DEPRECATION")
+                        allowUniversalAccessFromFileURLs = true
+                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        useWideViewPort = true
+                        loadWithOverviewMode = true
+                        builtInZoomControls = true
+                        displayZoomControls = false
+                        cacheMode = WebSettings.LOAD_NO_CACHE
+                        userAgentString = userAgentString.replace("; wv", "")
+                    }
+                }
+                val dialog = AlertDialog.Builder(
+                    this@MainActivity,
+                    android.R.style.Theme_Black_NoTitleBar_Fullscreen
+                )
+                    .setView(popupWebView)
+                    .setNegativeButton("Закрыть график") { d, _ ->
+                        popupWebView.destroy()
+                        d.dismiss()
+                    }
+                    .create()
+                popupWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        dialog.dismiss()
+                    }
+                    override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
+                        if (cm?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "График JS: ${cm.message()}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        return super.onConsoleMessage(cm)
+                    }
+                    override fun onShowFileChooser(
+                        w: WebView?,
+                        cb: ValueCallback<Array<Uri>>?,
+                        params: FileChooserParams?
+                    ): Boolean {
 
-return this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
-}
-}
-popupWebView.webViewClient = object : WebViewClient() {
-override fun shouldOverrideUrlLoading(
-view: WebView?,
-request: WebResourceRequest?
-): Boolean {
-return false
-}
-}
-dialog.show()
-val transport = resultMsg?.obj as? WebView.WebViewTransport
-transport?.webView = popupWebView
-resultMsg?.sendToTarget()
-return true
-}
+                        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            this@MainActivity.webView.webChromeClient?.onShowFileChooser(w, cb, params) ?: false
+                        } else {
+                            false
+                        }
+                    }
+                }
+                popupWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        return false
+                    }
+                }
+                dialog.show()
+                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                transport?.webView = popupWebView
+                resultMsg?.sendToTarget()
+                return true
+            }
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -612,14 +640,17 @@ return true
                 val openDocIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                 }
+
 
                 // 2. Запасной способ (если системный DocumentsUI отключён в прошивке)
                 val getContentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
+
 
                 return try {
                     fileChooserLauncher.launch(openDocIntent)
@@ -636,11 +667,56 @@ return true
                 }
             }
 
-}
-webView.webViewClient = object : WebViewClient() {
-override fun onPageFinished(view: WebView?, url: String?) {
-super.onPageFinished(view, url)
-val fixGraphJs = """
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val fixGraphJs = """
+                    (function() {
+                        // Обход бага Android WebView, когда FileReader возвращает 0 байт для выбранного файла
+                        if (!window._fileReaderPatched) {
+                            window._fileReaderPatched = true;
+                            var origReadAsText = FileReader.prototype.readAsText;
+                            FileReader.prototype.readAsText = function(blob, encoding) {
+                                var self = this;
+                                if (blob && blob.size === 0 && window._injectedFileBase64) {
+                                    setTimeout(function() {
+                                        var bin = atob(window._injectedFileBase64);
+                                        var bytes = new Uint8Array(bin.length);
+                                        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                                        var text = new TextDecoder(encoding || 'utf-8').decode(bytes);
+                                        Object.defineProperty(self, 'result', { value: text });
+                                        if (typeof self.onload === 'function') self.onload({ target: self });
+                                        self.dispatchEvent(new Event('load'));
+                                        if (typeof self.onloadend === 'function') self.onloadend({ target: self });
+                                        self.dispatchEvent(new Event('loadend'));
+                                    }, 20);
+                                    return;
+                                }
+                                return origReadAsText.apply(this, arguments);
+                            };
+
+                            var origReadAsArrayBuffer = FileReader.prototype.readAsArrayBuffer;
+                            FileReader.prototype.readAsArrayBuffer = function(blob) {
+                                var self = this;
+                                if (blob && blob.size === 0 && window._injectedFileBase64) {
+                                    setTimeout(function() {
+                                        var bin = atob(window._injectedFileBase64);
+                                        var bytes = new Uint8Array(bin.length);
+                                        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                                        Object.defineProperty(self, 'result', { value: bytes.buffer });
+                                        if (typeof self.onload === 'function') self.onload({ target: self });
+                                        self.dispatchEvent(new Event('load'));
+                                        if (typeof self.onloadend === 'function') self.onloadend({ target: self });
+                                        self.dispatchEvent(new Event('loadend'));
+                                    }, 20);
+                                    return;
+                                }
+                                return origReadAsArrayBuffer.apply(this, arguments);
+                            };
+                        }
+
+
 (function() {
 document.documentElement.style.overflowX = 'hidden';
 document.body.style.overflowX = 'hidden';
@@ -802,8 +878,8 @@ el.style.opacity = '1';
 
 })();
 """.trimIndent()
-view?.evaluateJavascript(fixGraphJs, null)
-val extractMdnsJs = """
+                view?.evaluateJavascript(fixGraphJs, null)
+                val extractMdnsJs = """
 (function() {
 fetch('/settings?GetSettings=WiFi')
 .then(function(r) { return r.ok ? r.json() : null; })
@@ -816,74 +892,74 @@ if (name) window._uklonDetectedName = name;
 .catch(function() {});
 })();
 """.trimIndent()
-view?.evaluateJavascript(extractMdnsJs, null)
-view?.postDelayed({
-view.evaluateJavascript("(window._uklonDetectedName || '')") { rawName ->
-val detectedName = rawName?.trim('"')?.trim().orEmpty()
-if (detectedName.isNotEmpty() && detectedName != "null") {
-val currentIdx = spinnerDevices.selectedItemPosition
-if (currentIdx in devices.indices) {
-val (oldName, ip) = devices[currentIdx]
-val baseName = oldName.substringBefore(" •").trim()
-val newLabel = "$baseName • $detectedName"
-if (oldName != newLabel) {
-devices[currentIdx] = newLabel to ip
-saveDevicesList()
-spinnerAdapter.clear()
-spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
-spinnerAdapter.notifyDataSetChanged()
-}
-}
-}
-}
-}, 800)
-}
-override fun onReceivedError(
-view: WebView?,
-request: WebResourceRequest?,
-error: WebResourceError?
-) {
-if (request?.isForMainFrame == true) {
-val ip = getCurrentIp()
-val errorHtml = """
+                view?.evaluateJavascript(extractMdnsJs, null)
+                view?.postDelayed({
+                    view.evaluateJavascript("(window._uklonDetectedName || '')") { rawName ->
+                        val detectedName = rawName?.trim('"')?.trim().orEmpty()
+                        if (detectedName.isNotEmpty() && detectedName != "null") {
+                            val currentIdx = spinnerDevices.selectedItemPosition
+                            if (currentIdx in devices.indices) {
+                                val (oldName, ip) = devices[currentIdx]
+                                val baseName = oldName.substringBefore(" •").trim()
+                                val newLabel = "$baseName • $detectedName"
+                                if (oldName != newLabel) {
+                                    devices[currentIdx] = newLabel to ip
+                                    saveDevicesList()
+                                    spinnerAdapter.clear()
+                                    spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
+                                    spinnerAdapter.notifyDataSetChanged()
+                                }
+                            }
+                        }
+                    }
+                }, 800)
+            }
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    val ip = getCurrentIp()
+                    val errorHtml = """
 
 Нет связи с устройством
 Не удалось подключиться к http://$ip
 Нажмите «+ / −» сверху → «Найти UklonNano / Loger в сети Wi-Fi»
 """.trimIndent()
-webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
-}
-}
-}
-}
-override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
-val handled = super.dispatchTouchEvent(ev)
-if (ev?.action == android.view.MotionEvent.ACTION_UP) {
-val delays = longArrayOf(1500L, 4000L)
-for (delay in delays) {
-webView.postDelayed({
-if (isFinishing || isDestroyed) return@postDelayed
-val params = webView.layoutParams
-val origHeight = webView.height
-if (origHeight > 10) {
-params.height = origHeight - 1
-webView.layoutParams = params
-webView.post {
-params.height = LinearLayout.LayoutParams.MATCH_PARENT
-webView.layoutParams = params
-webView.invalidate()
-}
-}
-}, delay)
-}
-}
-return handled
-}
-private fun setupBackNavigation() {
-onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-override fun handleOnBackPressed() {
-if (webView.canGoBack()) webView.goBack() else finish()
-}
-})
-}
+                    webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
+                }
+            }
+        }
+    }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev?.action == android.view.MotionEvent.ACTION_UP) {
+            val delays = longArrayOf(1500L, 4000L)
+            for (delay in delays) {
+                webView.postDelayed({
+                    if (isFinishing || isDestroyed) return@postDelayed
+                    val params = webView.layoutParams
+                    val origHeight = webView.height
+                    if (origHeight > 10) {
+                        params.height = origHeight - 1
+                        webView.layoutParams = params
+                        webView.post {
+                            params.height = LinearLayout.LayoutParams.MATCH_PARENT
+                            webView.layoutParams = params
+                            webView.invalidate()
+                        }
+                    }
+                }, delay)
+            }
+        }
+        return handled
+    }
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
+    }
 }
