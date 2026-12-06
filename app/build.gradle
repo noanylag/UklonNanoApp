@@ -4,6 +4,21 @@ plugins {
 }
 
 android {
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('../uklon.keystore')
+            storePassword 'uklon123'
+            keyAlias 'uklonkey'
+            keyPassword 'uklon123'
+        }
+    }
+
     namespace 'com.example.uklonnano'
     compileSdk 34
 
