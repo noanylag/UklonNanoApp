@@ -6,6 +6,7 @@
     android:background="#121212">
 
     <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:background="#1E1E1E"

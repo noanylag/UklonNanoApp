@@ -3,6 +3,7 @@ package com.example.uklonnano
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -10,6 +11,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.*
@@ -119,6 +123,243 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         loadCurrentDevice()
     }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val topBar = findViewById<View>(R.id.topBar)
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+
+        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            topBar.visibility = View.GONE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+            val enterLandscapeJs = """
+                (function() {
+                    var pageText = (document.title || '') + ' ' + (document.body ? document.body.innerText.slice(0, 600) : '');
+                    if (!/Loger|Unloger|Автообновление графика|Стереть лог/i.test(pageText)) return;
+
+                                      window._uklonIsLandscape = true;
+                    var padStyle = document.getElementById('uklon-left-pad');
+                    if (padStyle) padStyle.remove();
+
+                    document.body.style.removeProperty('left');
+                    document.body.style.removeProperty('width');
+                    document.body.style.removeProperty('position');
+
+                    var canvases = Array.from(document.querySelectorAll('canvas'));
+                    if (canvases.length === 0) return;
+
+                    var mainCanvas = canvases.reduce(function(a, b) {
+                        return (a.width * a.height > b.width * b.height) ? a : b;
+                    });
+
+                    var dyBox = (mainCanvas.parentElement && mainCanvas.parentElement.parentElement)
+                        ? mainCanvas.parentElement.parentElement
+                        : mainCanvas.parentElement;
+                    if (!dyBox) return;
+
+                                    // Запоминаем исходные портретные размеры графика ДО первого поворота
+                    if (!window._uklonPortraitW) {
+                        var pw = dyBox.offsetWidth;
+                        var ph = Math.max(dyBox.offsetHeight, Math.round(pw * 1.93));
+                        window._uklonPortraitW = pw;
+                        window._uklonPortraitH = ph;
+                        window._uklonPageW = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, 980);
+                    }
+
+
+
+
+
+                    // Удаляем временный viewport, если он был поставлен при прошлом возврате
+                    var oldMeta = document.getElementById('uklon-vp-fix');
+                    if (oldMeta) oldMeta.remove();
+
+                    var cr = dyBox.getBoundingClientRect();
+
+                    ['#uploader', '#tree'].forEach(function(sel) {
+                        var el = document.querySelector(sel);
+                        if (el && !el.contains(dyBox)) {
+                            el.setAttribute('data-uklon-hidden', '1');
+                            el.style.setProperty('display', 'none', 'important');
+                        }
+                    });
+
+                    document.querySelectorAll('div, td, th, table, ul, nav, aside, header').forEach(function(el) {
+                        if (el === dyBox || el.contains(dyBox) || dyBox.contains(el)) return;
+                        var er = el.getBoundingClientRect();
+                        if (er.width === 0 || er.height === 0) return;
+                        if (er.right <= cr.left + 15 || er.bottom <= cr.top + 10) {
+                            el.setAttribute('data-uklon-hidden', '1');
+                            el.style.setProperty('display', 'none', 'important');
+                        }
+                    });
+
+                    if (!document.body.hasAttribute('data-uklon-orig-style')) {
+                        document.body.setAttribute('data-uklon-orig-style', document.body.getAttribute('style') || '');
+                    }
+                    document.body.style.setProperty('margin', '0', 'important');
+                    document.body.style.setProperty('padding', '0', 'important');
+
+                    var cur = dyBox.parentElement;
+                    while (cur && cur !== document.body) {
+                        if (!cur.hasAttribute('data-uklon-orig-style')) {
+                            cur.setAttribute('data-uklon-orig-style', cur.getAttribute('style') || '');
+                        }
+                        cur.style.setProperty('left', '0', 'important');
+                        cur.style.setProperty('top', '0', 'important');
+                        cur.style.setProperty('margin-left', '0', 'important');
+                        cur.style.setProperty('padding-left', '0', 'important');
+                        cur.style.setProperty('width', '100vw', 'important');
+                        cur.style.setProperty('max-width', '100vw', 'important');
+                        cur = cur.parentElement;
+                    }
+
+                    setTimeout(function() {
+                        var fullW = (document.documentElement.clientWidth || window.innerWidth) - 4;
+                        var graphH = Math.max(200, Math.floor((document.documentElement.clientHeight || window.innerHeight) * 0.78));
+                        dyBox.style.width = fullW + 'px';
+                        dyBox.style.height = graphH + 'px';
+                        window.scrollTo(0, 0);
+
+                        for (var k in window) {
+                            try {
+                                if (window[k] && typeof window[k].resize === 'function' && typeof window[k].numRows === 'function') {
+                                    window[k].resize(fullW, graphH);
+                                }
+                            } catch (e) {}
+                        }
+                    }, 180);
+
+			
+                })();
+            """.trimIndent()
+
+
+            webView.postDelayed({ webView.evaluateJavascript(enterLandscapeJs, null) }, 150)
+
+        } else {
+            topBar.visibility = View.VISIBLE
+            controller.show(WindowInsetsCompat.Type.systemBars())
+
+            // 1. Возвращаем видимость проводника, сбрасываем стили и даём графику растянуться на 100% ширины колонки
+            val exitLandscapeJs = """
+                (function() {
+                    var isLogerAny = Boolean(
+                        document.getElementById('tree') ||
+                        document.getElementById('uploader') ||
+                        /Loger|Unloger|Автообновление графика|Стереть лог|MkFile/i.test(
+                            (document.title || '') + ' ' + (document.body ? document.body.innerText.slice(0, 600) : '')
+                        )
+                    );
+                    if (!isLogerAny) return;
+
+                    window._uklonIsLandscape = false;
+
+
+                    document.querySelectorAll('[data-uklon-hidden="1"]').forEach(function(el) {
+                        el.style.removeProperty('display');
+                        el.removeAttribute('data-uklon-hidden');
+                    });
+
+                    document.querySelectorAll('[data-uklon-orig-style]').forEach(function(el) {
+                        var orig = el.getAttribute('data-uklon-orig-style');
+                        if (orig) el.setAttribute('style', orig);
+                        else el.removeAttribute('style');
+                        el.removeAttribute('data-uklon-orig-style');
+                    });
+
+                    var meta = document.getElementById('uklon-vp-fix') || document.querySelector('meta[name="viewport"]');
+                    if (!meta) {
+                        meta = document.createElement('meta');
+                        meta.id = 'uklon-vp-fix';
+                        meta.name = 'viewport';
+                        document.head.appendChild(meta);
+                    }
+                                 meta.content = 'width=' + (window._uklonPageW || 1100);
+                    if (!document.getElementById('uklon-left-pad')) {
+                        var padStyle = document.createElement('style');
+                        padStyle.id = 'uklon-left-pad';
+                        padStyle.textContent =
+                            'body { margin-left: 6px !important; }' +
+                            '#tree, #uploader { margin-left: 6px !important; }';
+                        (document.head || document.documentElement).appendChild(padStyle);
+                    }
+                    window.scrollTo(0, 0);
+
+                   
+                    window.scrollTo(0, 0);
+
+                    var canvases = Array.from(document.querySelectorAll('canvas'));
+                    if (canvases.length > 0) {
+                        var mainCanvas = canvases.reduce(function(a, b) {
+                            return (a.width * a.height > b.width * b.height) ? a : b;
+                        });
+                        var dyBox = (mainCanvas.parentElement && mainCanvas.parentElement.parentElement)
+                            ? mainCanvas.parentElement.parentElement
+                            : mainCanvas.parentElement;
+
+                        if (dyBox) {
+                            // Ставим ширину 100%, чтобы график дошёл до самого правого края как при первом открытии
+                            dyBox.style.width = '100%';
+                            if (window._uklonPortraitH > 100) {
+                                dyBox.style.height = window._uklonPortraitH + 'px';
+                            }
+                        }
+                    }
+                    window.scrollTo(0, 0);
+                })();
+            """.trimIndent()
+            webView.postDelayed({ webView.evaluateJavascript(exitLandscapeJs, null) }, 100)
+
+            // 2. Перезапускаем обзорный режим WebView
+            webView.postDelayed({
+                if (isFinishing || isDestroyed) return@postDelayed
+                webView.settings.useWideViewPort = false
+                webView.settings.loadWithOverviewMode = false
+                webView.post {
+                    webView.settings.useWideViewPort = true
+                    webView.settings.loadWithOverviewMode = true
+                    webView.scrollTo(0, 0)
+                }
+            }, 220)
+
+            // 3. После того как WebView вписал страницу, перерисовываем Dygraph под реальную 100%-ю ширину колонки
+            val finalResizeJs = """
+                (function() {
+                    if (window._uklonIsLandscape) return;
+                    var canvases = Array.from(document.querySelectorAll('canvas'));
+                    if (canvases.length === 0) return;
+                    var mainCanvas = canvases.reduce(function(a, b) {
+                        return (a.width * a.height > b.width * b.height) ? a : b;
+                    });
+                    var dyBox = (mainCanvas.parentElement && mainCanvas.parentElement.parentElement)
+                        ? mainCanvas.parentElement.parentElement
+                        : mainCanvas.parentElement;
+                    if (!dyBox) return;
+
+                                        var realW = dyBox.clientWidth || dyBox.offsetWidth;
+                    var realH = window._uklonPortraitH || dyBox.offsetHeight;
+                    if (realW > 100 && realH > 100) {
+                        dyBox.style.setProperty('height', realH + 'px', 'important');
+                        for (var k in window) {
+                            try {
+                                if (window[k] && typeof window[k].resize === 'function' && typeof window[k].numRows === 'function') {
+                                    window[k].resize(realW, realH);
+                                }
+                            } catch (e) {}
+                        }
+                    }
+
+                    window.scrollTo(0, 0);
+                })();
+            """.trimIndent()
+            webView.postDelayed({ webView.evaluateJavascript(finalResizeJs, null) }, 420)
+        }
+    }
+
+
 
     private fun loadDevicesList() {
         devices.clear()
@@ -617,9 +858,34 @@ xhr.send();
                         view: WebView?,
                         request: WebResourceRequest?
                     ): Boolean {
+                        var targetUrl = request?.url?.toString() ?: return false
+                        if (targetUrl.startsWith("http") && !targetUrl.contains("192.168.")) {
+                            val currentTitle = this@MainActivity.webView.title.orEmpty()
+                            val selectedName = spinnerDevices.selectedItem?.toString().orEmpty()
+                            val hostDrive = listOf("drive", "google", "com").joinToString(".")
+                            val folderId = "1Lw8DKGMFeoWzMX0ERp2XSX-UXpYbbE9q"
+
+                            if (targetUrl.contains(hostDrive) &&
+                                (currentTitle.contains("Loger", true) || selectedName.contains("Loger", true))
+                            ) {
+                                targetUrl = "https://$hostDrive/drive/folders/$folderId?usp=sharing"
+                            }
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                            } catch (_: Exception) {}
+                            dialog.dismiss()
+                            return true
+                        }
                         return false
                     }
                 }
+
+
+
+
+
+
+
                 dialog.show()
                 val transport = resultMsg?.obj as? WebView.WebViewTransport
                 transport?.webView = popupWebView
@@ -720,6 +986,33 @@ xhr.send();
                 val fixGraphJs = """
 (function() {
 document.documentElement.style.overflowX = 'hidden';
+document.body.style.overflowX = 'hidden';
+
+// Работает на ВСЕХ страницах логгера (и на графике, и в редакторе файлов с Upload / MkFile / #tree)
+var isAnyLogerPage = Boolean(
+    document.getElementById('tree') ||
+    document.getElementById('uploader') ||
+    /Loger|Unloger|Автообновление графика|Стереть лог|MkFile/i.test(
+        (document.title || '') + ' ' + (document.body ? document.body.innerText.slice(0, 600) : '')
+    )
+);
+
+if (isAnyLogerPage && window.innerWidth <= window.innerHeight) {
+    var padStyle = document.getElementById('uklon-left-pad');
+    if (!padStyle) {
+        padStyle = document.createElement('style');
+        padStyle.id = 'uklon-left-pad';
+        padStyle.textContent =
+            'body { margin-left: 6px !important; }' +
+            '#tree, #uploader { margin-left: 6px !important; }';
+        (document.head || document.documentElement).appendChild(padStyle);
+    }
+}
+
+
+
+
+
 document.body.style.overflowX = 'hidden';
 function fixUklonTable() {
 
@@ -830,6 +1123,30 @@ function fixDarkSkinLabels() {
 }
 
 fixDarkSkinLabels();
+function fixFirmwareLink() {
+    var pageContent = (document.title || '') + ' ' + (document.body ? document.body.innerText : '');
+    if (!/Loger|Unloger|SD карты логера/i.test(pageContent)) return;
+
+    var host = ['drive', 'google', 'com'].join('.');
+    var path = ['drive', 'folders', '1Lw8DKGMFeoWzMX0ERp2XSX-UXpYbbE9q'].join('/');
+    var NEW_FIRMWARE_URL = 'https://' + host + '/' + path;
+
+    document.querySelectorAll('a').forEach(function(a) {
+        var text = (a.textContent || '').trim();
+        var href = a.getAttribute('href') || '';
+        if (/Скачать файлы прошивки/i.test(text) || href.indexOf('google') !== -1) {
+            a.setAttribute('href', NEW_FIRMWARE_URL);
+            a.setAttribute('target', '_blank');
+        }
+    });
+}
+
+
+fixFirmwareLink();
+setTimeout(fixFirmwareLink, 800);
+document.addEventListener('click', function() { setTimeout(fixFirmwareLink, 200); });
+
+
 setTimeout(fixDarkSkinLabels, 600);
 document.addEventListener('click', function() { setTimeout(fixDarkSkinLabels, 150); });
 document.addEventListener('change', function() { setTimeout(fixDarkSkinLabels, 150); });
@@ -848,9 +1165,49 @@ el.style.opacity = '1';
                             if (typeof window.Dygraph !== 'undefined' && !window.Dygraph._patched) {
                                 // Проверяем, не Loger ли это (на Loger штатный Dygraph работает сам, вмешательство ломает парсинг CSV)
                                 var isLoger = /Loger|Unloger/i.test(document.title + ' ' + (document.body ? document.body.innerText.slice(0, 300) : ''));
-                                if (isLoger) {
+                                
+									                                if (isLoger) {
                                     window.Dygraph._patched = true;
                                     clearInterval(checkTimer);
+
+                                    // Задаём желаемую высоту графика при первом открытии в вертикальном режиме
+                                    var PORTRAIT_RATIO = 1.93; // <-- Ваш коэффициент высоты (можно менять, например 1.50 или 1.93)
+                                    var initTries = 0;
+                                    var initSizeTimer = setInterval(function() {
+                                        initTries++;
+                                        if (initTries > 25) { clearInterval(initSizeTimer); return; }
+                                        if (window.innerWidth > window.innerHeight) return; // Только для вертикального экрана
+
+                                        var canvases = Array.from(document.querySelectorAll('canvas'));
+                                        if (canvases.length === 0) return;
+
+                                        var mainCanvas = canvases.reduce(function(a, b) {
+                                            return (a.width * a.height > b.width * b.height) ? a : b;
+                                        });
+                                        var dyBox = (mainCanvas.parentElement && mainCanvas.parentElement.parentElement)
+                                            ? mainCanvas.parentElement.parentElement
+                                            : mainCanvas.parentElement;
+                                        if (!dyBox) return;
+
+                                        var pw = dyBox.clientWidth || dyBox.offsetWidth;
+                                        if (pw > 100) {
+                                            var ph = Math.round(pw * PORTRAIT_RATIO);
+                                            window._uklonPortraitW = pw;
+                                            window._uklonPortraitH = ph;
+                                            dyBox.style.setProperty('height', ph + 'px', 'important');
+                                            for (var k in window) {
+                                                try {
+                                                    if (window[k] && typeof window[k].resize === 'function' && typeof window[k].numRows === 'function') {
+                                                        window[k].resize(pw, ph);
+                                                    }
+                                                } catch (e) {}
+                                            }
+                                            clearInterval(initSizeTimer);
+                                        }
+                                    }, 300);
+
+                                
+
                                     return;
                                 }
 
