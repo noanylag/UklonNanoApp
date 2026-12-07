@@ -453,6 +453,35 @@ class MainActivity : AppCompatActivity() {
         val ip = getCurrentIp()
         webView.loadUrl("http://$ip")
     }
+    private fun switchToLoggerByIp(loggerIp: String) {
+        // Сначала проверяем, есть ли уже сохранённый логгер в списке устройств (не роутер .1)
+        val existingLoggerIdx = devices.indexOfFirst {
+            it.first.contains("Loger", ignoreCase = true) && !it.second.endsWith(".1")
+        }
+        if (existingLoggerIdx != -1) {
+            if (spinnerDevices.selectedItemPosition != existingLoggerIdx) {
+                spinnerDevices.setSelection(existingLoggerIdx)
+            }
+            webView.loadUrl("http://${devices[existingLoggerIdx].second}")
+            return
+        }
+
+        val cleanIp = loggerIp.trim().removePrefix("http://").removeSuffix("/")
+        if (cleanIp.isEmpty() || cleanIp.endsWith(".1")) return
+
+        var idx = devices.indexOfFirst { it.second == cleanIp }
+        if (idx == -1) {
+            devices.add("Loger (${cleanIp.substringAfterLast('.')})" to cleanIp)
+            saveDevicesList()
+            idx = devices.lastIndex
+            refreshSpinner(idx)
+        } else if (spinnerDevices.selectedItemPosition != idx) {
+            spinnerDevices.setSelection(idx)
+        }
+        webView.loadUrl("http://$cleanIp")
+    }
+
+
 
     private fun resetPageZoom() {
         webView.setInitialScale(100)
@@ -742,6 +771,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }, "AndroidDownloader")
+        webView.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun openLogger(ip: String) {
+                runOnUiThread {
+                    switchToLoggerByIp(ip)
+                }
+            }
+        }, "AndroidLoggerBridge")
+
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
                 .ifBlank { "UklonNano_settings.ini" }
@@ -863,7 +901,7 @@ xhr.send();
                             val currentTitle = this@MainActivity.webView.title.orEmpty()
                             val selectedName = spinnerDevices.selectedItem?.toString().orEmpty()
                             val hostDrive = listOf("drive", "google", "com").joinToString(".")
-                            val folderId = "1Lw8DKGMFeoWzMX0ERp2XSX-UXpYbbE9q"
+                            val folderId = "1Pcc4DnkCCha_G1RMt9egw_aoEaVYJsFZ"
 
                             if (targetUrl.contains(hostDrive) &&
                                 (currentTitle.contains("Loger", true) || selectedName.contains("Loger", true))
@@ -1128,7 +1166,8 @@ function fixFirmwareLink() {
     if (!/Loger|Unloger|SD карты логера/i.test(pageContent)) return;
 
     var host = ['drive', 'google', 'com'].join('.');
-    var path = ['drive', 'folders', '1Lw8DKGMFeoWzMX0ERp2XSX-UXpYbbE9q'].join('/');
+    var path = ['drive', 'folders', '1Pcc4DnkCCha_G1RMt9egw_aoEaVYJsFZ'].join('/');
+
     var NEW_FIRMWARE_URL = 'https://' + host + '/' + path;
 
     document.querySelectorAll('a').forEach(function(a) {
@@ -1143,6 +1182,60 @@ function fixFirmwareLink() {
 
 
 fixFirmwareLink();
+function bindHeaderLoggerLink() {
+    if (/Loger|Unloger/i.test(document.title)) return;
+
+    // 1. Заранее вытягиваем прописанный IP логгера из настроек Wi-Fi зарядного устройства
+    if (!window._savedLoggerIp) {
+        fetch('/settings?GetSettings=WiFi')
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(data) {
+                if (!data) return;
+                // Ищем IP-адрес логгера в полях JSON-ответа настроек Wi-Fi
+                var raw = JSON.stringify(data);
+                var matches = raw.match(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g) || [];
+                var curHost = location.hostname;
+                var subnetPrefix = curHost.split('.').slice(0, 3).join('.') + '.';
+                for (var i = matches.length - 1; i >= 0; i--) {
+                    var ip = matches[i];
+                    if (ip !== curHost &&
+                        ip.indexOf(subnetPrefix) === 0 &&
+                        !/\.1$|\.255$|\.0$/.test(ip)
+                    ) {
+                        window._savedLoggerIp = ip;
+                        break;
+                    }
+                }
+
+            })
+            .catch(function() {});
+    }
+
+    // 2. Перехватываем нажатие на ссылку «Логер» в шапке
+    document.querySelectorAll('a').forEach(function(a) {
+        if (a.dataset.loggerHooked) return;
+        var text = (a.textContent || '').trim();
+        var href = a.getAttribute('href') || '';
+        if (/Логер/i.test(text) || /loger/i.test(href)) {
+            a.dataset.loggerHooked = '1';
+            a.removeAttribute('target');
+            a.addEventListener('click', function(e) {
+                var targetIp = window._savedLoggerIp;
+                if (!targetIp && /^http:\/\/(\d+\.\d+\.\d+\.\d+)/.test(a.href)) {
+                    targetIp = RegExp.$1;
+                }
+                if (targetIp && window.AndroidLoggerBridge) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.AndroidLoggerBridge.openLogger(targetIp);
+                }
+            }, true);
+        }
+    });
+}
+bindHeaderLoggerLink();
+setTimeout(bindHeaderLoggerLink, 1000);
+
 setTimeout(fixFirmwareLink, 800);
 document.addEventListener('click', function() { setTimeout(fixFirmwareLink, 200); });
 
