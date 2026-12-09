@@ -9,14 +9,18 @@ android {
 
     signingConfigs {
         debug {
-            storeFile file('../uklon.keystore')
-            storePassword 'uklon123'
-            keyAlias 'uklonkey'
-            keyPassword 'uklon123'
+            def ksFile = file('../uklon.keystore')
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""
+                keyAlias System.getenv("KEY_ALIAS") ?: ""
+                keyPassword System.getenv("KEY_PASSWORD") ?: ""
+            }
             enableV1Signing = true
             enableV2Signing = true
         }
     }
+
 
     defaultConfig {
         applicationId "com.example.uklonnano"
