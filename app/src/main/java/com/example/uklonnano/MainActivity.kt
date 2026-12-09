@@ -778,7 +778,15 @@ class MainActivity : AppCompatActivity() {
                     switchToLoggerByIp(ip)
                 }
             }
+
+            @JavascriptInterface
+            fun scanWifi() {
+                runOnUiThread {
+                    scanNetworkForDevices()
+                }
+            }
         }, "AndroidLoggerBridge")
+
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
@@ -1374,17 +1382,160 @@ if (name) window._uklonDetectedName = name;
             ) {
                 if (request?.isForMainFrame == true) {
                     val ip = getCurrentIp()
+                    val deviceName = devices.getOrNull(spinnerDevices.selectedItemPosition)?.first ?: "Устройство"
                     val errorHtml = """
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #121212;
+    color: #E0E0E0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: #1E1E1E;
+    border: 1px solid #2E2E2E;
+    border-radius: 16px;
+    padding: 24px 20px;
+    max-width: 360px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .icon {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    background: rgba(255, 82, 82, 0.12);
+    border: 1px solid rgba(255, 82, 82, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+  }
+  h2 {
+    font-size: 19px;
+    font-weight: 600;
+    color: #FFFFFF;
+    margin-bottom: 6px;
+  }
+  .ip-badge {
+    display: inline-block;
+    background: #262626;
+    color: #00E5FF;
+    border: 1px solid #333333;
+    border-radius: 8px;
+    padding: 4px 12px;
+    font-family: monospace;
+    font-size: 14px;
+    margin: 8px 0 16px;
+  }
+  table.info {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 18px;
+    font-size: 13px;
+    text-align: left;
+    background: #171717;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  table.info td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #262626;
+  }
+  table.info tr:last-child td {
+    border-bottom: none;
+  }
+  td.label {
+    color: #9E9E9E;
+    width: 38%;
+  }
+  td.val {
+    color: #ECECEC;
+    font-weight: 500;
+    text-align: right;
+  }
+  .hint {
+    font-size: 13px;
+    line-height: 1.45;
+    color: #B0B0B0;
+    margin-bottom: 20px;
+  }
+  .btn-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  button {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary {
+    background: #00E5FF;
+    color: #0B1416;
+  }
+  .btn-secondary {
+    background: #2A2A2A;
+    color: #FFFFFF;
+    border: 1px solid #3A3A3A;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">📡</div>
+    <h2>Нет связи с устройством</h2>
+    <div class="ip-badge">http://$ip</div>
 
-Нет связи с устройством
-Не удалось подключиться к http://$ip
-Нажмите «+ / −» сверху → «Найти UklonNano / Loger в сети Wi-Fi»
-""".trimIndent()
+    <table class="info">
+      <tr>
+        <td class="label">Устройство</td>
+        <td class="val">$deviceName</td>
+      </tr>
+      <tr>
+        <td class="label">Статус</td>
+        <td class="val" style="color:#FF6E6E;">Не отвечает</td>
+      </tr>
+      <tr>
+        <td class="label">Совет</td>
+        <td class="val">Проверьте Wi-Fi и питание</td>
+      </tr>
+    </table>
+
+    <p class="hint">
+      Убедитесь, что прибор включён и подключён к той же сети Wi-Fi, или запустите автопоиск устройств.
+    </p>
+
+    <div class="btn-group">
+      <button class="btn-primary" onclick="location.href='http://$ip'">↻ Повторить подключение</button>
+      <button class="btn-secondary" onclick="if(window.AndroidLoggerBridge) AndroidLoggerBridge.scanWifi();">🔍 Найти в сети Wi-Fi</button>
+    </div>
+  </div>
+</body>
+</html>
+                    """.trimIndent()
                     webView.loadDataWithBaseURL(null, errorHtml, "text/html", "UTF-8", null)
                 }
             }
         }
     }
+
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
         val handled = super.dispatchTouchEvent(ev)
         if (ev?.action == android.view.MotionEvent.ACTION_UP) {
@@ -1408,6 +1559,7 @@ if (name) window._uklonDetectedName = name;
         }
         return handled
     }
+
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
