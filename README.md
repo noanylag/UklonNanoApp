@@ -41,7 +41,7 @@
 
 | Главный экран UklonNano | Поиск устройств в Wi-Fi | График логгера (Альбомный) | Экран отсутствия связи |
 | :---: | :---: | :---: | :---: |
-| ![Main](screenshots/main.png) | ![Scan](screenshots/scan.png) | ![Graph](screenshots/graph_land.png) | ![Offline](screenshots/offline.png) |
+| ![Main](screenshots/Main.jpg) | ![Scan](screenshots/Scan.jpg) | ![Graph](screenshots/Graph.jpg) | ![Offline](screenshots/Offline.jpg) |
 
 ---
 
