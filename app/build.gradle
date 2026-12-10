@@ -12,14 +12,15 @@ android {
             def ksFile = file('../uklon.keystore')
             if (ksFile.exists()) {
                 storeFile ksFile
-                storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""
-                keyAlias System.getenv("KEY_ALIAS") ?: ""
-                keyPassword System.getenv("KEY_PASSWORD") ?: ""
+                storePassword System.getenv("KEYSTORE_PASSWORD") ?: "uklon123"
+                keyAlias System.getenv("KEY_ALIAS") ?: "uklonkey"
+                keyPassword System.getenv("KEY_PASSWORD") ?: "uklon123"
             }
             enableV1Signing = true
             enableV2Signing = true
         }
     }
+
 
 
     defaultConfig {

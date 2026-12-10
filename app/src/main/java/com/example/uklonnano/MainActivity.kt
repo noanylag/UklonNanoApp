@@ -32,6 +32,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
+    private val deviceStatusMap = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
@@ -114,15 +115,27 @@ class MainActivity : AppCompatActivity() {
 
         loadDevicesList()
         setupSpinner()
+        checkDevicesAvailability()
+
+        spinnerDevices.setOnTouchListener { _, event ->
+            if (event.action == android.view.MotionEvent.ACTION_DOWN) {
+                checkDevicesAvailability()
+            }
+            false
+        }
 
         findViewById<Button>(R.id.btnManageIp).setOnClickListener { showManageDialog() }
-        findViewById<Button>(R.id.btnReload).setOnClickListener { loadCurrentDevice() }
+        findViewById<Button>(R.id.btnReload).setOnClickListener {
+            checkDevicesAvailability()
+            loadCurrentDevice()
+        }
         findViewById<Button>(R.id.btnResetZoom).setOnClickListener { resetPageZoom() }
 
         setupWebView()
         setupBackNavigation()
         loadCurrentDevice()
     }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val topBar = findViewById<View>(R.id.topBar)
@@ -396,35 +409,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSpinner() {
-        val labels = devices.map { "${it.first} (${it.second})" }.toMutableList()
-        spinnerAdapter = object : ArrayAdapter<String>(
-            this,
-            android.R.layout.simple_spinner_item,
-            labels
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view = super.getView(position, convertView, parent) as TextView
-                view.setTextColor(Color.parseColor("#00E5FF"))
-                view.textSize = 14f
-                return view
-            }
-
-            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view = super.getDropDownView(position, convertView, parent) as TextView
-                view.setBackgroundColor(Color.parseColor("#1E1E1E"))
-                view.setTextColor(Color.WHITE)
-                view.setPadding(24, 24, 24, 24)
-                return view
-            }
-        }
-        spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spinnerDevices.adapter = spinnerAdapter
-
         val prefs = getSharedPreferences("uklon_prefs", Context.MODE_PRIVATE)
         val savedIndex = prefs.getInt("selected_index", 0)
-        if (savedIndex in devices.indices) {
-            spinnerDevices.setSelection(savedIndex)
-        }
+        refreshSpinner(savedIndex)
 
         spinnerDevices.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -435,14 +422,70 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshSpinner(selectIndex: Int) {
-        spinnerAdapter.clear()
-        spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
-        spinnerAdapter.notifyDataSetChanged()
-        if (selectIndex in devices.indices) {
-            spinnerDevices.setSelection(selectIndex)
+
+    private fun refreshSpinner(selectIndex: Int = spinnerDevices.selectedItemPosition.coerceAtLeast(0)) {
+        val adapter = object : android.widget.ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_spinner_item,
+            devices.map { "${it.first} (${it.second})" }
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as android.widget.TextView
+                applyStatusStyle(view, position, isDropdown = false)
+                return view
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val view = super.getDropDownView(position, convertView, parent) as android.widget.TextView
+                applyStatusStyle(view, position, isDropdown = true)
+                return view
+            }
+
+            private fun applyStatusStyle(tv: android.widget.TextView, position: Int, isDropdown: Boolean) {
+                val item = devices.getOrNull(position) ?: return
+                val name = item.first
+                val ip = item.second
+                val isOnline = deviceStatusMap[ip] // null = ещё проверяется, true = онлайн, false = офлайн
+
+                if (isDropdown) {
+                    tv.setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
+                    tv.setPadding(32, 28, 32, 28)
+                }
+
+                // Базовые профили (Точка доступа) и (Роутер) всегда нейтрального цвета
+                val isNeutralProfile = name.contains("(Точка доступа)", ignoreCase = true) ||
+                        name.contains("(Роутер)", ignoreCase = true)
+
+                if (isNeutralProfile) {
+                    tv.text = "⚪ $name ($ip)"
+                    tv.setTextColor(android.graphics.Color.parseColor("#90A4AE"))
+                    return
+                }
+
+                when (isOnline) {
+                    false -> {
+                        tv.text = "🔴 $name ($ip)"
+                        tv.setTextColor(android.graphics.Color.parseColor("#FF6E6E"))
+                    }
+                    true -> {
+                        tv.text = "🟢 $name ($ip)"
+                        tv.setTextColor(android.graphics.Color.parseColor("#E0E0E0"))
+                    }
+                    null -> {
+                        tv.text = "$name ($ip)"
+                        tv.setTextColor(android.graphics.Color.parseColor("#E0E0E0"))
+                    }
+                }
+            }
+
+        }
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinnerDevices.adapter = adapter
+        if (devices.isNotEmpty()) {
+            spinnerDevices.setSelection(selectIndex.coerceIn(0, devices.lastIndex))
         }
     }
+
 
     private fun getCurrentIp(): String {
         val idx = spinnerDevices.selectedItemPosition
@@ -479,6 +522,38 @@ class MainActivity : AppCompatActivity() {
             spinnerDevices.setSelection(idx)
         }
         webView.loadUrl("http://$cleanIp")
+    }
+    private fun checkDevicesAvailability() {
+        val snapshot = devices.toList()
+        if (snapshot.isEmpty()) return
+
+        Thread {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(snapshot.size.coerceAtMost(8))
+            for ((_, ip) in snapshot) {
+                pool.submit {
+                    val online = try {
+                        val conn = java.net.URL("http://$ip").openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 500
+                        conn.readTimeout = 500
+                        conn.requestMethod = "HEAD"
+                        val code = conn.responseCode
+                        conn.disconnect()
+                        code in 200..499
+                    } catch (_: Exception) {
+                        false
+                    }
+                    deviceStatusMap[ip] = online
+                }
+            }
+            pool.shutdown()
+            try {
+                pool.awaitTermination(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {}
+
+            runOnUiThread {
+                (spinnerDevices.adapter as? android.widget.BaseAdapter)?.notifyDataSetChanged()
+            }
+        }.start()
     }
 
 
@@ -1366,9 +1441,7 @@ if (name) window._uklonDetectedName = name;
                                 if (oldName != newLabel) {
                                     devices[currentIdx] = newLabel to ip
                                     saveDevicesList()
-                                    spinnerAdapter.clear()
-                                    spinnerAdapter.addAll(devices.map { "${it.first} (${it.second})" })
-                                    spinnerAdapter.notifyDataSetChanged()
+                                    refreshSpinner()
                                 }
                             }
                         }
