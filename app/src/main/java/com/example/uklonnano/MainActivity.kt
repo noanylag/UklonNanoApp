@@ -251,6 +251,8 @@ class MainActivity : AppCompatActivity() {
 
 
             webView.postDelayed({ webView.evaluateJavascript(enterLandscapeJs, null) }, 150)
+            webView.postDelayed({ webView.evaluateJavascript("if (typeof fixUklonTable === 'function') fixUklonTable();", null) }, 250)
+
 
         } else {
             topBar.visibility = View.VISIBLE
@@ -369,6 +371,8 @@ class MainActivity : AppCompatActivity() {
                 })();
             """.trimIndent()
             webView.postDelayed({ webView.evaluateJavascript(finalResizeJs, null) }, 420)
+            webView.postDelayed({ webView.evaluateJavascript("if (typeof fixUklonTable === 'function') fixUklonTable();", null) }, 300)
+
         }
     }
 
@@ -1135,74 +1139,87 @@ if (isAnyLogerPage && window.innerWidth <= window.innerHeight) {
 
 
 document.body.style.overflowX = 'hidden';
-function fixUklonTable() {
-
+window.fixUklonTable = function() {
     if (/Loger|Unloger/i.test(document.title)) return;
-var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
-fields.forEach(function(el) {
-var val = (el.value || el.textContent || '').trim();
-var isTrigger = /Пропуск|Ожидание|Достигли|Закончили|Триггер/i.test(val);
-if (!isTrigger && el.closest('#SettingsView') && el.offsetWidth > 140) {
-isTrigger = true;
+
+    var isLandscape = window.innerWidth > window.innerHeight;
+    var triggerScale = isLandscape ? 0.85 : 1.30; // В альбомном сжимаем триггер до 0.85, в портретном оставляем 1.30
+
+    var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
+    fields.forEach(function(el) {
+        var val = (el.value || el.textContent || '').trim();
+        var isTrigger = /Пропуск|Ожидание|Достигли|Закончили|Триггер/i.test(val);
+        if (!isTrigger && el.closest('#SettingsView') && el.offsetWidth > 140) {
+            isTrigger = true;
+        }
+        if (!isTrigger) return;
+
+        var origW = parseFloat(el.getAttribute('data-orig-w'));
+        if (!origW) {
+            origW = el.getBoundingClientRect().width;
+            if (origW > 60) el.setAttribute('data-orig-w', origW);
+        }
+        if (!origW || origW <= 60) return;
+
+        var targetW = Math.round(origW * triggerScale);
+        el.removeAttribute('size');
+        el.style.setProperty('width', targetW + 'px', 'important');
+        el.style.setProperty('min-width', '0px', 'important');
+        el.style.setProperty('max-width', targetW + 'px', 'important');
+        el.style.setProperty('box-sizing', 'border-box', 'important');
+        el.style.setProperty('overflow', 'hidden', 'important');
+        el.style.setProperty('text-overflow', 'ellipsis', 'important');
+
+        var parentCell = el.closest('td, th');
+        if (parentCell) {
+            parentCell.style.setProperty('width', (targetW + 4) + 'px', 'important');
+            parentCell.style.setProperty('min-width', '0px', 'important');
+            parentCell.style.setProperty('max-width', (targetW + 4) + 'px', 'important');
+            parentCell.style.setProperty('overflow', 'hidden', 'important');
+        }
+    });
+
+    var styleId = 'uklon-compact-fix';
+    if (!document.getElementById(styleId)) {
+        var st = document.createElement('style');
+        st.id = styleId;
+        st.textContent =
+            '#SettingsView button, #SettingsView input[type="button"], table button, table input[type="button"] { margin-left: 1px !important; margin-right: 1px !important; }' +
+            '#SettingsView table, table:not(#Tabel) { margin-left: auto !important; margin-right: auto !important; }';
+        (document.head || document.documentElement).appendChild(st);
+    }
+
+    var tbl = document.querySelector('#SettingsView table') || document.querySelector('table:not(#Tabel)');
+    if (!tbl) return;
+
+    var box = tbl.closest('#SettingsView') || tbl.parentElement;
+    while (box && box !== document.body && box.id !== 'SettingsView') {
+        var csBox = window.getComputedStyle(box);
+        if (csBox.borderStyle !== 'none' || (csBox.backgroundColor && csBox.backgroundColor !== 'rgba(0, 0, 0, 0)' && csBox.backgroundColor !== 'transparent')) {
+            break;
+        }
+        box = box.parentElement;
+    }
+    if (!box || box === document.body) box = document.body;
+
+    tbl.style.zoom = '1';
+    tbl.style.setProperty('margin-left', 'auto', 'important');
+    tbl.style.setProperty('margin-right', 'auto', 'important');
+    tbl.style.display = 'table';
+
+    var boxW = box.clientWidth;
+    var cs = window.getComputedStyle(box);
+    var padL = parseFloat(cs.paddingLeft) || 0;
+    var padR = parseFloat(cs.paddingRight) || 0;
+    var sideGap = isLandscape ? 32 : 22;
+    var availW = boxW - padL - padR - (sideGap * 2);
+    var tableW = tbl.scrollWidth || tbl.offsetWidth;
+
+    if (availW > 100 && tableW > availW) {
+        tbl.style.zoom = (availW / tableW).toFixed(4);
+    }
 }
-if (!isTrigger) return;
-var origW = parseFloat(el.getAttribute('data-orig-w'));
-if (!origW) {
-origW = el.getBoundingClientRect().width;
-if (origW > 60) el.setAttribute('data-orig-w', origW);
-}
-if (!origW || origW <= 60) return;
-var targetW = Math.round(origW * 1.30);
-el.removeAttribute('size');
-el.style.setProperty('width', targetW + 'px', 'important');
-el.style.setProperty('min-width', '0px', 'important');
-el.style.setProperty('max-width', targetW + 'px', 'important');
-el.style.setProperty('box-sizing', 'border-box', 'important');
-el.style.setProperty('overflow', 'hidden', 'important');
-el.style.setProperty('text-overflow', 'ellipsis', 'important');
-var parentCell = el.closest('td, th');
-if (parentCell) {
-parentCell.style.setProperty('width', (targetW + 4) + 'px', 'important');
-parentCell.style.setProperty('min-width', '0px', 'important');
-parentCell.style.setProperty('max-width', (targetW + 4) + 'px', 'important');
-parentCell.style.setProperty('overflow', 'hidden', 'important');
-}
-});
-var styleId = 'uklon-compact-fix';
-if (!document.getElementById(styleId)) {
-var st = document.createElement('style');
-st.id = styleId;
-st.textContent =
-'#SettingsView button, #SettingsView input[type="button"], table button, table input[type="button"] { margin-left: 1px !important; margin-right: 1px !important; }' +
-'#SettingsView table, table:not(#Tabel) { margin-left: auto !important; margin-right: auto !important; }';
-(document.head || document.documentElement).appendChild(st);
-}
-var tbl = document.querySelector('#SettingsView table') || document.querySelector('table:not(#Tabel)');
-if (!tbl) return;
-var box = tbl.closest('#SettingsView') || tbl.parentElement;
-while (box && box !== document.body && box.id !== 'SettingsView') {
-var csBox = window.getComputedStyle(box);
-if (csBox.borderStyle !== 'none' || (csBox.backgroundColor && csBox.backgroundColor !== 'rgba(0, 0, 0, 0)' && csBox.backgroundColor !== 'transparent')) {
-break;
-}
-box = box.parentElement;
-}
-if (!box || box === document.body) box = document.body;
-tbl.style.zoom = '1';
-tbl.style.setProperty('margin-left', 'auto', 'important');
-tbl.style.setProperty('margin-right', 'auto', 'important');
-tbl.style.display = 'table';
-var boxW = box.clientWidth;
-var cs = window.getComputedStyle(box);
-var padL = parseFloat(cs.paddingLeft) || 0;
-var padR = parseFloat(cs.paddingRight) || 0;
-var sideGap = 22;
-var availW = boxW - padL - padR - (sideGap * 2);
-var tableW = tbl.scrollWidth || tbl.offsetWidth;
-if (availW > 100 && tableW > availW) {
-tbl.style.zoom = (availW / tableW).toFixed(4);
-}
-}
+
 
 fixUklonTable();
 setInterval(fixUklonTable, 1000);
