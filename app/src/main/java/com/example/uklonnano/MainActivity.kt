@@ -1162,7 +1162,16 @@ window.fixUklonTable = function() {
     var tabel = document.getElementById('Tabel');
     if (!alBox || !tabel) return;
 
-    // 1. В альбомном режиме можно чуть укоротить поле "Триггер" (Kod0, Kod1...), чтобы шрифт всей таблицы стал крупнее
+    // 1. Расширяем поле Дельта (dlim0, dlim1...), чтобы свободно вмещались 4 знака (например, -150)
+    var dlimInputs = alBox.querySelectorAll('input[id^="dlim"]');
+    dlimInputs.forEach(function(el) {
+        el.style.setProperty('width', '46px', 'important');
+        el.style.setProperty('padding-left', '2px', 'important');
+        el.style.setProperty('padding-right', '2px', 'important');
+        el.style.setProperty('box-sizing', 'border-box', 'important');
+    });
+
+    // 2. Слегка корректируем ширину поля "Триггер" (Kod0, Kod1...), чтобы компенсировать расширение Дельты
     var isLandscape = window.innerWidth > window.innerHeight;
     var kodInputs = alBox.querySelectorAll('input[id^="Kod"]');
     kodInputs.forEach(function(el) {
@@ -1170,26 +1179,26 @@ window.fixUklonTable = function() {
             el.setAttribute('size', '22');
             el.style.setProperty('width', '175px', 'important');
         } else {
-            el.setAttribute('size', '26');
-            el.style.setProperty('width', '200px', 'important');
+            el.setAttribute('size', '24');
+            el.style.setProperty('width', '185px', 'important');
         }
     });
 
-    // 2. Измеряем реальную ширину первой строки (от левого края #Al до правого края кнопки "+")
+    // 3. Измеряем реальную ширину первой строки (от левого края #Al до правого края кнопки "+")
     alBox.style.zoom = '1';
     var addBtn = document.getElementById('Add0');
     var rowRealW = addBtn ? (addBtn.offsetLeft + addBtn.offsetWidth + 12) : 1380;
 
-    // Доступная ширина внутри блока настроек (равна ширине верхней таблицы #Tabel минус внутренние поля)
+    // Доступная ширина внутри блока настроек
     var settingsBox = document.getElementById('SettingsView');
-    var availW = settingsBox ? (settingsBox.clientWidth - 36) : (tabel.offsetWidth - 20);
+    var availW = settingsBox ? (settingsBox.clientWidth - 28) : (tabel.offsetWidth - 16);
 
     if (availW > 100 && rowRealW > 100) {
         var newZoom = Math.min(1, availW / rowRealW);
         alBox.style.zoom = newZoom.toFixed(4);
     }
 
-    // 3. Вызываем родную функцию прошивки для точной расстановки красных и синих заголовков!
+    // 4. Пересчитываем координаты красных и синих заголовков (Δ сдвинется точно по центру нового широкого поля)
     if (typeof window.RedrawHead === 'function') {
         window.RedrawHead();
     }
