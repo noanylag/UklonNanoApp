@@ -143,9 +143,20 @@ class MainActivity : AppCompatActivity() {
 
         if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             topBar.visibility = View.GONE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+            val currentTitle = webView.title.orEmpty()
+            val selectedName = spinnerDevices.selectedItem?.toString().orEmpty()
+            val isLoggerPage = currentTitle.contains("Loger", ignoreCase = true) ||
+                    currentTitle.contains("Unloger", ignoreCase = true) ||
+                    selectedName.contains("Loger", ignoreCase = true)
+
+            // Скрываем системные панели ТОЛЬКО на графике логгера, чтобы не ломать клавиатуру в настройках UklonNano
+            if (isLoggerPage) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+
 
             val enterLandscapeJs = """
                 (function() {
@@ -1142,83 +1153,55 @@ document.body.style.overflowX = 'hidden';
 window.fixUklonTable = function() {
     if (/Loger|Unloger/i.test(document.title)) return;
 
+    var active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA')) {
+        return;
+    }
+
+    var alBox = document.getElementById('Al');
+    var tabel = document.getElementById('Tabel');
+    if (!alBox || !tabel) return;
+
+    // 1. В альбомном режиме можно чуть укоротить поле "Триггер" (Kod0, Kod1...), чтобы шрифт всей таблицы стал крупнее
     var isLandscape = window.innerWidth > window.innerHeight;
-    var triggerScale = isLandscape ? 0.85 : 1.30; // В альбомном сжимаем триггер до 0.85, в портретном оставляем 1.30
-
-    var fields = document.querySelectorAll('select, input[type="text"], input:not([type])');
-    fields.forEach(function(el) {
-        var val = (el.value || el.textContent || '').trim();
-        var isTrigger = /Пропуск|Ожидание|Достигли|Закончили|Триггер/i.test(val);
-        if (!isTrigger && el.closest('#SettingsView') && el.offsetWidth > 140) {
-            isTrigger = true;
-        }
-        if (!isTrigger) return;
-
-        var origW = parseFloat(el.getAttribute('data-orig-w'));
-        if (!origW) {
-            origW = el.getBoundingClientRect().width;
-            if (origW > 60) el.setAttribute('data-orig-w', origW);
-        }
-        if (!origW || origW <= 60) return;
-
-        var targetW = Math.round(origW * triggerScale);
-        el.removeAttribute('size');
-        el.style.setProperty('width', targetW + 'px', 'important');
-        el.style.setProperty('min-width', '0px', 'important');
-        el.style.setProperty('max-width', targetW + 'px', 'important');
-        el.style.setProperty('box-sizing', 'border-box', 'important');
-        el.style.setProperty('overflow', 'hidden', 'important');
-        el.style.setProperty('text-overflow', 'ellipsis', 'important');
-
-        var parentCell = el.closest('td, th');
-        if (parentCell) {
-            parentCell.style.setProperty('width', (targetW + 4) + 'px', 'important');
-            parentCell.style.setProperty('min-width', '0px', 'important');
-            parentCell.style.setProperty('max-width', (targetW + 4) + 'px', 'important');
-            parentCell.style.setProperty('overflow', 'hidden', 'important');
+    var kodInputs = alBox.querySelectorAll('input[id^="Kod"]');
+    kodInputs.forEach(function(el) {
+        if (isLandscape) {
+            el.setAttribute('size', '22');
+            el.style.setProperty('width', '175px', 'important');
+        } else {
+            el.setAttribute('size', '26');
+            el.style.setProperty('width', '200px', 'important');
         }
     });
 
-    var styleId = 'uklon-compact-fix';
-    if (!document.getElementById(styleId)) {
-        var st = document.createElement('style');
-        st.id = styleId;
-        st.textContent =
-            '#SettingsView button, #SettingsView input[type="button"], table button, table input[type="button"] { margin-left: 1px !important; margin-right: 1px !important; }' +
-            '#SettingsView table, table:not(#Tabel) { margin-left: auto !important; margin-right: auto !important; }';
-        (document.head || document.documentElement).appendChild(st);
+    // 2. Измеряем реальную ширину первой строки (от левого края #Al до правого края кнопки "+")
+    alBox.style.zoom = '1';
+    var addBtn = document.getElementById('Add0');
+    var rowRealW = addBtn ? (addBtn.offsetLeft + addBtn.offsetWidth + 12) : 1380;
+
+    // Доступная ширина внутри блока настроек (равна ширине верхней таблицы #Tabel минус внутренние поля)
+    var settingsBox = document.getElementById('SettingsView');
+    var availW = settingsBox ? (settingsBox.clientWidth - 36) : (tabel.offsetWidth - 20);
+
+    if (availW > 100 && rowRealW > 100) {
+        var newZoom = Math.min(1, availW / rowRealW);
+        alBox.style.zoom = newZoom.toFixed(4);
     }
 
-    var tbl = document.querySelector('#SettingsView table') || document.querySelector('table:not(#Tabel)');
-    if (!tbl) return;
-
-    var box = tbl.closest('#SettingsView') || tbl.parentElement;
-    while (box && box !== document.body && box.id !== 'SettingsView') {
-        var csBox = window.getComputedStyle(box);
-        if (csBox.borderStyle !== 'none' || (csBox.backgroundColor && csBox.backgroundColor !== 'rgba(0, 0, 0, 0)' && csBox.backgroundColor !== 'transparent')) {
-            break;
-        }
-        box = box.parentElement;
+    // 3. Вызываем родную функцию прошивки для точной расстановки красных и синих заголовков!
+    if (typeof window.RedrawHead === 'function') {
+        window.RedrawHead();
     }
-    if (!box || box === document.body) box = document.body;
+};
 
-    tbl.style.zoom = '1';
-    tbl.style.setProperty('margin-left', 'auto', 'important');
-    tbl.style.setProperty('margin-right', 'auto', 'important');
-    tbl.style.display = 'table';
 
-    var boxW = box.clientWidth;
-    var cs = window.getComputedStyle(box);
-    var padL = parseFloat(cs.paddingLeft) || 0;
-    var padR = parseFloat(cs.paddingRight) || 0;
-    var sideGap = isLandscape ? 32 : 22;
-    var availW = boxW - padL - padR - (sideGap * 2);
-    var tableW = tbl.scrollWidth || tbl.offsetWidth;
 
-    if (availW > 100 && tableW > availW) {
-        tbl.style.zoom = (availW / tableW).toFixed(4);
-    }
-}
+
+
+
+
+
 
 
 fixUklonTable();
@@ -1633,6 +1616,11 @@ if (name) window._uklonDetectedName = name;
             for (delay in delays) {
                 webView.postDelayed({
                     if (isFinishing || isDestroyed) return@postDelayed
+                    // Не трогаем высоту WebView, если открыта экранная клавиатура
+                    val insets = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+                    val isKeyboardVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                    if (isKeyboardVisible) return@postDelayed
+
                     val params = webView.layoutParams
                     val origHeight = webView.height
                     if (origHeight > 10) {
