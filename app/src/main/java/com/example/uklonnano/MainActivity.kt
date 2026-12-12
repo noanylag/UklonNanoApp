@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
     private val deviceStatusMap = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val customNamesMap = mutableMapOf<String, String>()
 
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
@@ -391,14 +392,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadDevicesList() {
         devices.clear()
+        customNamesMap.clear()
         val prefs = getSharedPreferences("uklon_prefs", Context.MODE_PRIVATE)
-        val savedJson = prefs.getString("devices_list", null)
 
+        val customJson = prefs.getString("custom_names", null)
+        if (customJson != null) {
+            try {
+                val obj = JSONObject(customJson)
+                obj.keys().forEach { ip ->
+                    customNamesMap[ip] = obj.getString(ip)
+                }
+            } catch (_: Exception) {}
+        }
+
+        val savedJson = prefs.getString("devices_list", null)
         if (savedJson != null) {
             val array = JSONArray(savedJson)
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
-                devices.add(obj.getString("name") to obj.getString("ip"))
+                val ip = obj.getString("ip")
+                val name = customNamesMap[ip] ?: obj.getString("name")
+                devices.add(name to ip)
             }
         }
 
@@ -417,11 +431,17 @@ class MainActivity : AppCompatActivity() {
             obj.put("ip", ip)
             array.put(obj)
         }
+        val customObj = JSONObject()
+        for ((ip, customName) in customNamesMap) {
+            customObj.put(ip, customName)
+        }
         getSharedPreferences("uklon_prefs", Context.MODE_PRIVATE)
             .edit()
             .putString("devices_list", array.toString())
+            .putString("custom_names", customObj.toString())
             .apply()
     }
+
 
     private fun setupSpinner() {
         val prefs = getSharedPreferences("uklon_prefs", Context.MODE_PRIVATE)
@@ -453,21 +473,57 @@ class MainActivity : AppCompatActivity() {
             override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
                 val view = super.getDropDownView(position, convertView, parent) as android.widget.TextView
                 applyStatusStyle(view, position, isDropdown = true)
+
+                fun dismissSpinnerPopup() {
+                    try {
+                        var cls: Class<*>? = spinnerDevices.javaClass
+                        while (cls != null) {
+                            try {
+                                val popupField = cls.getDeclaredField("mPopup")
+                                popupField.isAccessible = true
+                                val popup = popupField.get(spinnerDevices)
+                                if (popup != null) {
+                                    popup.javaClass.getMethod("dismiss").invoke(popup)
+                                    return
+                                }
+                            } catch (_: NoSuchFieldException) {}
+                            cls = cls.superclass
+                        }
+                    } catch (_: Exception) {}
+                }
+
+
+                // Короткий клик — выбираем устройство и закрываем список
+                view.setOnClickListener {
+                    dismissSpinnerPopup()
+                    if (spinnerDevices.selectedItemPosition != position) {
+                        spinnerDevices.setSelection(position)
+                    } else {
+                        loadCurrentDevice()
+                    }
+                }
+
+                // Долгое нажатие — открываем окно переименования
+                view.setOnLongClickListener {
+                    dismissSpinnerPopup()
+                    showRenameDeviceDialog(position)
+                    true
+                }
                 return view
             }
+
 
             private fun applyStatusStyle(tv: android.widget.TextView, position: Int, isDropdown: Boolean) {
                 val item = devices.getOrNull(position) ?: return
                 val name = item.first
                 val ip = item.second
-                val isOnline = deviceStatusMap[ip] // null = ещё проверяется, true = онлайн, false = офлайн
+                val isOnline = deviceStatusMap[ip]
 
                 if (isDropdown) {
                     tv.setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
                     tv.setPadding(32, 28, 32, 28)
                 }
 
-                // Базовые профили (Точка доступа) и (Роутер) всегда нейтрального цвета
                 val isNeutralProfile = name.contains("(Точка доступа)", ignoreCase = true) ||
                         name.contains("(Роутер)", ignoreCase = true)
 
@@ -492,7 +548,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-
         }
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         spinnerDevices.adapter = adapter
@@ -500,6 +555,45 @@ class MainActivity : AppCompatActivity() {
             spinnerDevices.setSelection(selectIndex.coerceIn(0, devices.lastIndex))
         }
     }
+
+    private fun showRenameDeviceDialog(position: Int) {
+        val item = devices.getOrNull(position) ?: return
+        val currentName = item.first
+        val ip = item.second
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val inputName = EditText(this).apply {
+            setText(currentName)
+            setSelection(currentName.length)
+            hint = "Введите новое название устройства"
+        }
+        layout.addView(inputName)
+
+        AlertDialog.Builder(this)
+            .setTitle("Переименовать ($ip)")
+            .setView(layout)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val newName = inputName.text.toString().trim()
+                if (newName.isNotEmpty()) {
+                    customNamesMap[ip] = newName
+                    devices[position] = newName to ip
+                    saveDevicesList()
+                    refreshSpinner(spinnerDevices.selectedItemPosition)
+                    Toast.makeText(this, "Сохранено: $newName", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNeutralButton("Сбросить") { _, _ ->
+                customNamesMap.remove(ip)
+                saveDevicesList()
+                Toast.makeText(this, "Ручное имя сброшено (обновится при подключении)", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
 
 
     private fun getCurrentIp(): String {
@@ -740,7 +834,8 @@ class MainActivity : AppCompatActivity() {
         var addedCount = 0
         var targetIndex = -1
         for ((ip, typeName, mdnsName) in itemsToAdd) {
-            val label = if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else "$typeName (${ip.substringAfterLast('.')})"
+            val label = customNamesMap[ip] ?: if (!mdnsName.isNullOrBlank()) "$typeName • $mdnsName" else "$typeName (${ip.substringAfterLast('.')})"
+
             val existingIdx = devices.indexOfFirst { it.second == ip }
             if (existingIdx == -1) {
                 devices.add(label to ip)
@@ -1439,23 +1534,27 @@ if (name) window._uklonDetectedName = name;
 """.trimIndent()
                 view?.evaluateJavascript(extractMdnsJs, null)
                 view?.postDelayed({
+
                     view.evaluateJavascript("(window._uklonDetectedName || '')") { rawName ->
                         val detectedName = rawName?.trim('"')?.trim().orEmpty()
                         if (detectedName.isNotEmpty() && detectedName != "null") {
                             val currentIdx = spinnerDevices.selectedItemPosition
                             if (currentIdx in devices.indices) {
                                 val (oldName, ip) = devices[currentIdx]
-                                val baseName = oldName.substringBefore(" •").trim()
-                                val newLabel = "$baseName • $detectedName"
-                                if (oldName != newLabel) {
-                                    devices[currentIdx] = newLabel to ip
-                                    saveDevicesList()
-                                    refreshSpinner()
+                                if (!customNamesMap.containsKey(ip)) {
+                                    val baseName = oldName.substringBefore(" •").trim()
+                                    val newLabel = "$baseName • $detectedName"
+                                    if (oldName != newLabel) {
+                                        devices[currentIdx] = newLabel to ip
+                                        saveDevicesList()
+                                        refreshSpinner()
+                                    }
                                 }
                             }
                         }
                     }
                 }, 800)
+
             }
             override fun onReceivedError(
                 view: WebView?,
