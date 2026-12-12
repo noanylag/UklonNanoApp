@@ -118,7 +118,7 @@
 
 1. Клонируйте репозиторий:
    ```bash
-   git clone https://github.com
+   https://github.com/noanylag/UklonNanoApp
    ```
 2. Откройте проект в **Android Studio** (рекомендуется **Gradle 8.5** и **JDK 21 / jbr-21**).
 3. Соберите APK через меню: **`Build` → `Build App(s) / APK(s)` → `Build APK(s)`**.
